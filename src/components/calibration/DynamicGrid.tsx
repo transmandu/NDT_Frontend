@@ -26,6 +26,8 @@ interface DynamicGridProps {
    * resultado en vez de omitirla en silencio. */
   notApplicable?: boolean;
   onToggleNotApplicable?: (gridId: string) => void;
+  activeSerialCell?: { pointIndex: number; repIndex: number } | null;
+  onSelectSerialCell?: (cell: { pointIndex: number; repIndex: number }) => void;
 }
 
 const ORANGE = "#FFA526";
@@ -188,11 +190,15 @@ function TransposedMatrix({
   grid,
   data,
   onChange,
+  activeSerialCell,
+  onSelectSerialCell,
 }: {
   grid: GridSchema;
   data: GridData;
   onChange: (gridId: string, data: GridData) => void;
   validationErrors?: Set<string>;
+  activeSerialCell?: { pointIndex: number; repIndex: number } | null;
+  onSelectSerialCell?: (cell: { pointIndex: number; repIndex: number }) => void;
 }) {
   const { columns, rows_config, settings } = grid;
   const isDynamic = rows_config?.dynamic ?? false;
@@ -533,39 +539,63 @@ function TransposedMatrix({
                         )}
                       </div>
                     </td>
-                    {pts.map((ptIdx, colIdx) => (
-                      <td
-                        key={ptIdx}
-                        className="px-0.5 py-1 text-center"
-                        style={{
-                          borderRight:
-                            colIdx < pts.length - 1
-                              ? "1px solid var(--border-color)"
-                              : "none",
-                          borderBottom: "1px solid var(--border-color)",
-                          width: colW,
-                        }}
-                      >
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={getReps(ptIdx, ac.key)[repIdx] || ""}
-                          onChange={(e) =>
-                            updateRep(ptIdx, ac.key, repIdx, e.target.value)
-                          }
-                          placeholder="—"
-                          className="w-full h-7 px-1 text-center font-mono text-[11px] bg-transparent focus:outline-none rounded"
+                    {pts.map((ptIdx, colIdx) => {
+                      const isSerialTarget =
+                        activeSerialCell?.pointIndex === ptIdx &&
+                        activeSerialCell?.repIndex === repIdx;
+                      return (
+                        <td
+                          key={ptIdx}
+                          className="px-0.5 py-1 text-center"
                           style={{
-                            color: "var(--text-main)",
-                            border: "1px solid transparent",
+                            borderRight:
+                              colIdx < pts.length - 1
+                                ? "1px solid var(--border-color)"
+                                : "none",
+                            borderBottom: "1px solid var(--border-color)",
+                            width: colW,
                           }}
-                          onFocus={(e) => (e.target.style.borderColor = ORANGE)}
-                          onBlur={(e) =>
-                            (e.target.style.borderColor = "transparent")
-                          }
-                        />
-                      </td>
-                    ))}
+                        >
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            data-serial-cell={`${ptIdx}-${repIdx}`}
+                            value={getReps(ptIdx, ac.key)[repIdx] || ""}
+                            onChange={(e) =>
+                              updateRep(ptIdx, ac.key, repIdx, e.target.value)
+                            }
+                            placeholder="—"
+                            title={
+                              isSerialTarget
+                                ? `Destino serial activo: P${ptIdx + 1} · Rep ${repIdx + 1}`
+                                : undefined
+                            }
+                            className="w-full h-7 px-1 text-center font-mono text-[11px] bg-transparent focus:outline-none rounded transition-colors"
+                            style={{
+                              color: "var(--text-main)",
+                              backgroundColor: isSerialTarget
+                                ? "rgba(255, 165, 38, 0.1)"
+                                : "transparent",
+                              border: isSerialTarget
+                                ? `1.5px solid ${ORANGE}`
+                                : "1px solid transparent",
+                            }}
+                            onFocus={(e) => {
+                              e.target.style.borderColor = ORANGE;
+                              onSelectSerialCell?.({
+                                pointIndex: ptIdx,
+                                repIndex: repIdx,
+                              });
+                            }}
+                            onBlur={(e) => {
+                              e.target.style.borderColor = isSerialTarget
+                                ? ORANGE
+                                : "transparent";
+                            }}
+                          />
+                        </td>
+                      );
+                    })}
                   </motion.tr>
                 ))}
               </React.Fragment>
@@ -1399,6 +1429,8 @@ export default React.memo(function DynamicGrid({
   validationErrors,
   notApplicable,
   onToggleNotApplicable,
+  activeSerialCell,
+  onSelectSerialCell,
 }: DynamicGridProps) {
   if (!grid?.columns) return null;
 
@@ -1476,6 +1508,8 @@ export default React.memo(function DynamicGrid({
           data={data}
           onChange={onChange}
           validationErrors={validationErrors}
+          activeSerialCell={activeSerialCell}
+          onSelectSerialCell={onSelectSerialCell}
         />
       ) : isHorizontal ? (
         <HorizontalIterationsGrid

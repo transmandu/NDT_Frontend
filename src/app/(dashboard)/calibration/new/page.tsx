@@ -30,13 +30,17 @@ import type {
   ProcedureSchema,
   RawPayload,
   RawPayloadRow,
+  SerialMeasurement,
+  SerialTraceabilityEntry,
 } from "@/types/calibration";
 import DynamicGrid, {
   type GridData,
 } from "@/components/calibration/DynamicGrid";
+import { SerialBridgePanel } from "@/components/calibration/SerialBridgePanel";
 import { AddClientModal } from "@/components/calibration/AddClientModal";
 import { AddCalibrationLocationModal } from "@/components/calibration/AddCalibrationLocationModal";
 import { isSameCategory } from "@/lib/categoryUtils";
+import { useSerialBridge } from "@/lib/useSerialBridge";
 import {
   TORQUE_UNITS,
   convertTorque,
@@ -255,6 +259,18 @@ export default function NewCalibrationPage() {
   // ─── Draft session state ───
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [startingSession, setStartingSession] = useState(false);
+
+  // ─── Serial bridge state (torque comparator) ───
+  const [selectedSerialCell, setSelectedSerialCell] = useState<{
+    pointIndex: number;
+    repIndex: number;
+  } | null>(null);
+  const [serialTraceability, setSerialTraceability] = useState<
+    SerialTraceabilityEntry[]
+  >([]);
+  const [serialUnassociatedWarning, setSerialUnassociatedWarning] = useState<
+    string | null
+  >(null);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [autoSaving, setAutoSaving] = useState(false);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -499,6 +515,9 @@ export default function NewCalibrationPage() {
     setReportUnit("");
     setActiveSessionId(null);
     setLastSavedAt(null);
+    setSelectedSerialCell(null);
+    setSerialTraceability([]);
+    setSerialUnassociatedWarning(null);
     localStorage.removeItem(DRAFT_KEY);
   }, [selectedInstrument]);
 
@@ -795,12 +814,153 @@ export default function NewCalibrationPage() {
     if (Array.isArray(notApplicable) && notApplicable.length > 0) {
       setNotApplicableGrids(new Set(notApplicable.map((f) => `grid_${f}`)));
     }
+
+    const restoredTrace = (rawPayload as { serial_traceability?: unknown })
+      .serial_traceability;
+    if (Array.isArray(restoredTrace)) {
+      setSerialTraceability(restoredTrace as SerialTraceabilityEntry[]);
+    }
   }, [gridRecoveryTrigger, grids]);
 
   // ─── Grid data handler ───
   const handleGridChange = useCallback((gridId: string, data: GridData) => {
     setGridDataMap((prev) => ({ ...prev, [gridId]: data }));
   }, []);
+
+  // ─── Serial bridge measurement handler (torque only) ───
+  const torqueGrid = useMemo(
+    () =>
+      displayGrids.find((g) => g.id === "grid_torque_matrix") ??
+      displayGrids[0] ??
+      null,
+    [displayGrids],
+  );
+
+  const handleSerialMeasurement = useCallback(
+    (measurement: SerialMeasurement) => {
+      if (!isTorque || !activeSessionId || budgetResult) {
+        const msg = `Lectura ${measurement.measured_value} ${measurement.unit} recibida, pero no hay una sesión activa editable para asociarla.`;
+        setSerialUnassociatedWarning(msg);
+        toast.error(msg);
+        return;
+      }
+
+      if (!selectedSerialCell) {
+        setSerialUnassociatedWarning(
+          `Lectura ${measurement.measured_value} ${measurement.unit} (raw: ${measurement.raw_value}) descartada de la grilla: haz clic en una celda o selecciona el punto de calibración activo.`,
+        );
+        toast.error(
+          "Selecciona una celda o punto de calibración antes de pulsar «Imprimir».",
+        );
+        return;
+      }
+
+      const { pointIndex, repIndex } = selectedSerialCell;
+      const gridId = torqueGrid?.id ?? "grid_torque_matrix";
+      const currentGrid = gridDataMap[gridId] || {};
+      const targetRow = currentGrid[pointIndex];
+
+      if (!targetRow) {
+        const msg = `El punto seleccionado (P${pointIndex + 1}) no existe en la grilla actual.`;
+        setSerialUnassociatedWarning(msg);
+        toast.error(msg);
+        return;
+      }
+
+      const fromUnit = tryParseTorqueUnit(measurement.unit);
+      const toUnit = activeReadingUnit ?? fromUnit;
+      const convertedValue =
+        fromUnit && toUnit && fromUnit !== toUnit
+          ? parseFloat(
+              convertTorque(
+                measurement.measured_value,
+                fromUnit,
+                toUnit,
+              ).toFixed(6),
+            )
+          : measurement.measured_value;
+
+      const maxReps = torqueGrid?.settings?.max_iterations ?? 15;
+      if (repIndex >= maxReps) {
+        toast.error(
+          `El punto P${pointIndex + 1} alcanzó el máximo de ${maxReps} repeticiones.`,
+        );
+        return;
+      }
+
+      const existingReps = (targetRow.readings || "")
+        .split(",")
+        .map((s) => s.trim());
+      const nextReps = [...existingReps];
+      while (nextReps.length <= repIndex) {
+        nextReps.push("");
+      }
+      nextReps[repIndex] = String(convertedValue);
+
+      setSerialUnassociatedWarning(null);
+
+      setGridDataMap((prev) => {
+        const g = prev[gridId] || {};
+        const r = g[pointIndex] || {};
+        return {
+          ...prev,
+          [gridId]: {
+            ...g,
+            [pointIndex]: {
+              ...r,
+              readings: nextReps.join(","),
+            },
+          },
+        };
+      });
+
+      const nextRepIndex = repIndex + 1;
+      if (nextRepIndex < maxReps) {
+        setSelectedSerialCell({ pointIndex, repIndex: nextRepIndex });
+        requestAnimationFrame(() => {
+          const nextInput = document.querySelector<HTMLInputElement>(
+            `[data-serial-cell="${pointIndex}-${nextRepIndex}"]`,
+          );
+          if (nextInput && document.activeElement?.tagName === "INPUT") {
+            nextInput.focus();
+          }
+        });
+      }
+
+      setSerialTraceability((prev) => [
+        ...prev,
+        {
+          reading_id: measurement.reading_id,
+          session_id: activeSessionId,
+          point_index: pointIndex,
+          nominal_value: targetRow.nominal_value || "",
+          raw_value: measurement.raw_value,
+          measured_value: measurement.measured_value,
+          converted_value: convertedValue,
+          source_unit: measurement.unit,
+          target_unit: toUnit ?? measurement.unit,
+          scale_factor: measurement.scale_factor,
+          frame_hex: measurement.frame_hex,
+          source: measurement.source,
+          timestamp: measurement.timestamp,
+        },
+      ]);
+    },
+    [
+      isTorque,
+      activeSessionId,
+      budgetResult,
+      selectedSerialCell,
+      torqueGrid,
+      gridDataMap,
+      activeReadingUnit,
+    ],
+  );
+
+  const serialBridge = useSerialBridge({
+    enabled: Boolean(isTorque && activeSessionId && !budgetResult),
+    onMeasurement: handleSerialMeasurement,
+  });
 
   // ─── Nominal points prefill (torque) ──────────────────────────────────────
   // nominal = nominal_capacity × %/100, expresado en la unidad de lectura.
@@ -983,6 +1143,10 @@ export default function NewCalibrationPage() {
       );
     }
 
+    if (isTorque && serialTraceability.length > 0) {
+      payload.serial_traceability = serialTraceability;
+    }
+
     return payload;
   }, [
     gridDataMap,
@@ -991,6 +1155,8 @@ export default function NewCalibrationPage() {
     environmentalData,
     procedureCode,
     notApplicableGrids,
+    isTorque,
+    serialTraceability,
   ]);
 
   // ─── Session creation body (shared by draft + submit) ───
@@ -2693,6 +2859,73 @@ export default function NewCalibrationPage() {
                 </div>
               )}
 
+              {/* Puente serial USB para comprobador de torque */}
+              {isTorque && (
+                <SerialBridgePanel
+                  connectionState={serialBridge.connectionState}
+                  status={serialBridge.status}
+                  lastMeasurement={serialBridge.lastMeasurement}
+                  lastError={serialBridge.lastError}
+                  hasToken={serialBridge.hasToken}
+                  isEnvToken={serialBridge.isEnvToken}
+                  setToken={serialBridge.setToken}
+                  manualDisconnect={serialBridge.manualDisconnect}
+                  disconnect={serialBridge.disconnect}
+                  reconnect={serialBridge.reconnect}
+                  triggerSimulation={serialBridge.triggerSimulation}
+                  points={(() => {
+                    const gId = torqueGrid?.id ?? "grid_torque_matrix";
+                    const gData = gridDataMap[gId] || {};
+                    const minReps = torqueGrid?.settings?.min_iterations ?? 5;
+                    return Object.keys(gData)
+                      .map(Number)
+                      .sort((a, b) => a - b)
+                      .map((idx) => {
+                        const row = gData[idx] || {};
+                        const parts = (row.readings || "").split(",");
+                        const filledCount = parts
+                          .map((s) => s.trim())
+                          .filter((s) => s !== "" && !isNaN(Number(s))).length;
+                        return {
+                          index: idx,
+                          nominalValue: row.nominal_value || "",
+                          readingsCount: filledCount,
+                          targetRepetitions: Math.max(
+                            minReps,
+                            row.readings ? parts.length : 0,
+                          ),
+                        };
+                      });
+                  })()}
+                  minRepetitions={torqueGrid?.settings?.min_iterations ?? 5}
+                  selectedPointIndex={selectedSerialCell?.pointIndex ?? null}
+                  selectedRepIndex={selectedSerialCell?.repIndex ?? null}
+                  onSelectPoint={(idx) => {
+                    if (idx === null) {
+                      setSelectedSerialCell(null);
+                    } else {
+                      const gId = torqueGrid?.id ?? "grid_torque_matrix";
+                      const row = gridDataMap[gId]?.[idx];
+                      const reps = (row?.readings || "")
+                        .split(",")
+                        .map((s) => s.trim());
+                      const firstEmpty = reps.findIndex((s) => s === "");
+                      const targetRep =
+                        firstEmpty !== -1 ? firstEmpty : reps.filter(Boolean).length;
+                      setSelectedSerialCell({
+                        pointIndex: idx,
+                        repIndex: targetRep,
+                      });
+                    }
+                    setSerialUnassociatedWarning(null);
+                  }}
+                  activeReadingUnit={activeReadingUnit ?? "N·m"}
+                  sessionId={activeSessionId}
+                  disabled={Boolean(budgetResult)}
+                  unassociatedWarning={serialUnassociatedWarning}
+                />
+              )}
+
               {/* Render each grid from JSON Schema — each gets its own scroll anchor */}
               <div className="space-y-8">
                 {displayGrids.map((grid: GridSchema, gIdx: number) => (
@@ -2705,6 +2938,19 @@ export default function NewCalibrationPage() {
                       validationErrors={validationErrors[grid.id]}
                       notApplicable={notApplicableGrids.has(grid.id)}
                       onToggleNotApplicable={toggleNotApplicable}
+                      activeSerialCell={
+                        isTorque && grid.id === (torqueGrid?.id ?? "grid_torque_matrix")
+                          ? selectedSerialCell
+                          : null
+                      }
+                      onSelectSerialCell={
+                        isTorque && grid.id === (torqueGrid?.id ?? "grid_torque_matrix")
+                          ? (cell) => {
+                              setSelectedSerialCell(cell);
+                              setSerialUnassociatedWarning(null);
+                            }
+                          : undefined
+                      }
                       instrumentInfo={
                         selectedInst
                           ? {
