@@ -402,3 +402,50 @@ export interface ProcedureSchema {
   created_at: string;
   updated_at: string;
 }
+
+export type SerialConnectionState =
+  | 'service_disconnected'
+  | 'device_disconnected'
+  | 'ready'
+  | 'measurement_received'
+  | 'error';
+
+export interface SerialServiceStatus {
+  service_connected: boolean;
+  device_connected: boolean;
+  port: string;
+  simulation_mode: boolean;
+  scale_factor: number;
+  unit: string;
+  last_error: string | null;
+  updated_at: string;
+}
+
+export interface SerialMeasurement {
+  reading_id: string;
+  device: string;
+  raw_value: string;
+  raw_numeric_value: number;
+  measured_value: number;
+  unit: string;
+  scale_factor: number;
+  frame_hex: string;
+  source: 'serial_port' | 'simulator';
+  timestamp: string;
+}
+
+export interface SerialTraceabilityEntry {
+  reading_id: string;
+  session_id: number;
+  point_index: number;
+  nominal_value: string;
+  raw_value: string;
+  measured_value: number;
+  converted_value: number;
+  source_unit: string;
+  target_unit: string;
+  scale_factor: number;
+  frame_hex: string;
+  source: 'serial_port' | 'simulator';
+  timestamp: string;
+}

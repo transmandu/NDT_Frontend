@@ -1,0 +1,445 @@
+"use client";
+
+import { useState } from "react";
+import {
+  Usb,
+  Wifi,
+  WifiOff,
+  AlertTriangle,
+  CheckCircle2,
+  KeyRound,
+  RefreshCw,
+  Play,
+  Activity,
+} from "lucide-react";
+import type {
+  SerialConnectionState,
+  SerialMeasurement,
+  SerialServiceStatus,
+} from "@/types/calibration";
+import { convertTorque, tryParseTorqueUnit } from "@/lib/torqueUnits";
+
+export interface TorquePointOption {
+  index: number;
+  nominalValue: string;
+  readingsCount: number;
+  targetRepetitions?: number;
+}
+
+interface SerialBridgePanelProps {
+  connectionState: SerialConnectionState;
+  status: SerialServiceStatus | null;
+  lastMeasurement: SerialMeasurement | null;
+  lastError: string | null;
+  hasToken: boolean;
+  isEnvToken: boolean;
+  setToken: (token: string) => void;
+  manualDisconnect: boolean;
+  disconnect: () => void;
+  reconnect: () => void;
+  triggerSimulation: () => void;
+  points: TorquePointOption[];
+  minRepetitions: number;
+  selectedPointIndex: number | null;
+  selectedRepIndex?: number | null;
+  onSelectPoint: (index: number | null) => void;
+  activeReadingUnit: string;
+  sessionId: number | null;
+  disabled?: boolean;
+  unassociatedWarning?: string | null;
+}
+
+const STATE_BADGE: Record<
+  SerialConnectionState,
+  { label: string; color: string; bg: string; border: string }
+> = {
+  service_disconnected: {
+    label: "Servicio local desconectado",
+    color: "#94a3b8",
+    bg: "rgba(148, 163, 184, 0.1)",
+    border: "rgba(148, 163, 184, 0.3)",
+  },
+  device_disconnected: {
+    label: "Servicio activo · Comprobador desconectado",
+    color: "#f59e0b",
+    bg: "rgba(245, 158, 11, 0.1)",
+    border: "rgba(245, 158, 11, 0.35)",
+  },
+  ready: {
+    label: "Comprobador conectado · Esperando lecturas",
+    color: "#10b981",
+    bg: "rgba(16, 185, 129, 0.1)",
+    border: "rgba(16, 185, 129, 0.35)",
+  },
+  measurement_received: {
+    label: "Medición recibida",
+    color: "#3b82f6",
+    bg: "rgba(59, 130, 246, 0.12)",
+    border: "rgba(59, 130, 246, 0.4)",
+  },
+  error: {
+    label: "Error de comunicación",
+    color: "#ef4444",
+    bg: "rgba(239, 68, 68, 0.1)",
+    border: "rgba(239, 68, 68, 0.35)",
+  },
+};
+
+export function SerialBridgePanel({
+  connectionState,
+  status,
+  lastMeasurement,
+  lastError,
+  hasToken,
+  isEnvToken,
+  setToken,
+  manualDisconnect,
+  disconnect,
+  reconnect,
+  triggerSimulation,
+  points,
+  minRepetitions,
+  selectedPointIndex,
+  selectedRepIndex = null,
+  onSelectPoint,
+  activeReadingUnit,
+  sessionId,
+  disabled = false,
+  unassociatedWarning,
+}: SerialBridgePanelProps) {
+  const [tokenInput, setTokenInput] = useState("");
+  const badge = STATE_BADGE[connectionState];
+
+  // Convertir última lectura a la unidad de lectura activa solo para vista previa
+  const displayMeasurementValue = (() => {
+    if (!lastMeasurement) return null;
+    const from = tryParseTorqueUnit(lastMeasurement.unit);
+    const to = tryParseTorqueUnit(activeReadingUnit);
+    if (!from || !to || from === to) {
+      return {
+        value: lastMeasurement.measured_value,
+        unit: lastMeasurement.unit,
+      };
+    }
+    return {
+      value: parseFloat(
+        convertTorque(lastMeasurement.measured_value, from, to).toFixed(6),
+      ),
+      unit: to,
+    };
+  })();
+
+  const handleSaveToken = () => {
+    if (!tokenInput.trim()) return;
+    setToken(tokenInput.trim());
+    setTokenInput("");
+  };
+
+  return (
+    <div
+      className="mb-5 rounded-md p-4 space-y-3"
+      style={{
+        backgroundColor: "var(--bg-app)",
+        border: "1px solid var(--border-color)",
+      }}
+    >
+      {/* Cabecera de estado */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div
+            className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: badge.bg,
+              border: `1px solid ${badge.border}`,
+              color: badge.color,
+            }}
+          >
+            {connectionState === "service_disconnected" ? (
+              <WifiOff size={15} />
+            ) : connectionState === "error" ? (
+              <AlertTriangle size={15} />
+            ) : connectionState === "measurement_received" ? (
+              <Activity size={15} />
+            ) : (
+              <Usb size={15} />
+            )}
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className="text-xs font-semibold"
+                style={{ color: "var(--text-main)" }}
+              >
+                Puente Serial — Comprobador de Torque
+              </span>
+              <span
+                className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                style={{
+                  backgroundColor: badge.bg,
+                  color: badge.color,
+                  border: `1px solid ${badge.border}`,
+                }}
+              >
+                {badge.label}
+              </span>
+              {status?.simulation_mode && (
+                <span
+                  className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                  style={{
+                    backgroundColor: "rgba(255, 165, 38, 0.14)",
+                    color: "#FFA526",
+                    border: "1px solid rgba(255, 165, 38, 0.4)",
+                  }}
+                >
+                  MODO SIMULACIÓN
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+              {status ? (
+                <>
+                  Puerto: <strong className="font-mono">{status.port}</strong> ·
+                  Factor de escala:{" "}
+                  <strong className="font-mono">{status.scale_factor}</strong>{" "}
+                  ({status.unit})
+                  {status.scale_factor === 0.1 && (
+                    <span className="ml-1 opacity-80">
+                      (provisional — configurado en servicio local)
+                    </span>
+                  )}
+                </>
+              ) : (
+                "Conecta con el servicio local Node.js (127.0.0.1) para recibir lecturas al pulsar «Imprimir»."
+              )}
+            </p>
+          </div>
+        </div>
+
+        {/* Controles de conexión */}
+        <div className="flex items-center gap-2">
+          {status?.simulation_mode &&
+            status.device_connected &&
+            !disabled && (
+              <button
+                type="button"
+                onClick={triggerSimulation}
+                className="h-7 px-2.5 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                style={{
+                  backgroundColor: "rgba(255, 165, 38, 0.15)",
+                  color: "#FFA526",
+                  border: "1px solid rgba(255, 165, 38, 0.45)",
+                }}
+                title="Emitir una trama real de captura_serial_01.bin"
+              >
+                <Play size={11} />
+                Simular Imprimir
+              </button>
+            )}
+
+          {hasToken && (
+            <>
+              {manualDisconnect || connectionState === "service_disconnected" ? (
+                <button
+                  type="button"
+                  onClick={reconnect}
+                  className="h-7 px-2.5 rounded text-[11px] font-medium flex items-center gap-1 transition-colors"
+                  style={{
+                    border: "1px solid var(--border-color)",
+                    color: "var(--text-main)",
+                    backgroundColor: "var(--bg-panel)",
+                  }}
+                >
+                  <RefreshCw size={11} />
+                  Conectar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={disconnect}
+                  className="h-7 px-2.5 rounded text-[11px] font-medium flex items-center gap-1 transition-colors"
+                  style={{
+                    border: "1px solid var(--border-color)",
+                    color: "var(--text-muted)",
+                    backgroundColor: "var(--bg-panel)",
+                  }}
+                >
+                  <Wifi size={11} />
+                  Desconectar
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Token local requerido si no está configurado en .env.local */}
+      {!hasToken && (
+        <div
+          className="p-3 rounded flex flex-wrap items-center gap-2 text-xs"
+          style={{
+            backgroundColor: "var(--bg-panel)",
+            border: "1px solid var(--border-color)",
+          }}
+        >
+          <KeyRound size={14} className="text-amber-500 shrink-0" />
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            Ingresa el token de autorización local (<code>WS_AUTH_TOKEN</code>):
+          </span>
+          <input
+            type="password"
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+            placeholder="Token local del servicio serial..."
+            className="h-7 px-2 rounded input-theme text-xs flex-1 min-w-[200px]"
+          />
+          <button
+            type="button"
+            onClick={handleSaveToken}
+            className="h-7 px-3 rounded text-[11px] font-semibold"
+            style={{
+              backgroundColor: "#FFA526",
+              color: "#111827",
+            }}
+          >
+            Autorizar
+          </button>
+        </div>
+      )}
+
+      {hasToken && !isEnvToken && (
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={() => setToken("")}
+            className="text-[10px] underline opacity-70 hover:opacity-100"
+            style={{ color: "var(--text-muted)" }}
+          >
+            Cambiar token local
+          </button>
+        </div>
+      )}
+
+      {/* Errores de comunicación */}
+      {lastError && (
+        <div
+          className="flex items-start gap-2 px-3 py-2 rounded text-[11px]"
+          style={{
+            backgroundColor: "rgba(239, 68, 68, 0.08)",
+            border: "1px solid rgba(239, 68, 68, 0.3)",
+            color: "#ef4444",
+          }}
+        >
+          <AlertTriangle size={13} className="shrink-0 mt-0.5" />
+          <span>{lastError}</span>
+        </div>
+      )}
+
+      {unassociatedWarning && (
+        <div
+          className="flex items-start gap-2 px-3 py-2 rounded text-[11px]"
+          style={{
+            backgroundColor: "rgba(245, 158, 11, 0.1)",
+            border: "1px solid rgba(245, 158, 11, 0.35)",
+            color: "#f59e0b",
+          }}
+        >
+          <AlertTriangle size={13} className="shrink-0 mt-0.5" />
+          <span>{unassociatedWarning}</span>
+        </div>
+      )}
+
+      {/* Selección explícita del punto de calibración activo (D3) */}
+      <div
+        className="pt-2.5 flex flex-col gap-2"
+        style={{ borderTop: "1px solid var(--border-color)" }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className="text-[11px] font-semibold"
+            style={{ color: "var(--text-main)" }}
+          >
+            Punto de calibración activo (Sesión #{sessionId ?? "—"}):
+          </span>
+          <span className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+            {selectedPointIndex === null
+              ? "Haz clic en una celda de la tabla o selecciona un punto antes de pulsar «Imprimir»"
+              : selectedRepIndex !== null
+                ? `Destino activo: P${selectedPointIndex + 1} · Rep ${selectedRepIndex + 1} (avanza automáticamente al imprimir)`
+                : `Cada pulsación de «Imprimir» registra 1 lectura en el Punto ${selectedPointIndex + 1}`}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {points.map((pt) => {
+            const isSelected = selectedPointIndex === pt.index;
+            const targetReps = pt.targetRepetitions ?? minRepetitions;
+            const meetsMin = pt.readingsCount >= targetReps;
+            return (
+              <button
+                key={pt.index}
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  onSelectPoint(isSelected ? null : pt.index)
+                }
+                className="px-2.5 py-1.5 rounded text-[11px] font-mono flex items-center gap-1.5 transition-all disabled:opacity-50"
+                style={{
+                  backgroundColor: isSelected
+                    ? "rgba(255, 165, 38, 0.16)"
+                    : "var(--bg-panel)",
+                  border: isSelected
+                    ? "1px solid #FFA526"
+                    : "1px solid var(--border-color)",
+                  color: isSelected ? "#FFA526" : "var(--text-main)",
+                  fontWeight: isSelected ? 700 : 500,
+                }}
+              >
+                <span>
+                  P{pt.index + 1}:{" "}
+                  {pt.nominalValue ? `${pt.nominalValue} ${activeReadingUnit}` : "Sin nominal"}
+                </span>
+                <span
+                  className="text-[10px] px-1.5 py-0.2 rounded-full"
+                  style={{
+                    backgroundColor: meetsMin
+                      ? "rgba(16, 185, 129, 0.15)"
+                      : "rgba(148, 163, 184, 0.15)",
+                    color: meetsMin ? "#10b981" : "var(--text-muted)",
+                  }}
+                >
+                  {pt.readingsCount}/{targetReps}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Última medición recibida */}
+      {lastMeasurement && displayMeasurementValue && (
+        <div
+          className="pt-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px]"
+          style={{ borderTop: "1px solid var(--border-color)" }}
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+            <span style={{ color: "var(--text-muted)" }}>Última lectura:</span>
+            <span
+              className="font-mono font-bold text-xs"
+              style={{ color: "#FFA526" }}
+            >
+              {displayMeasurementValue.value} {displayMeasurementValue.unit}
+            </span>
+            <span className="font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
+              (raw: {lastMeasurement.raw_value} × {lastMeasurement.scale_factor} ={" "}
+              {lastMeasurement.measured_value} {lastMeasurement.unit})
+            </span>
+          </div>
+          <span className="font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
+            {new Date(lastMeasurement.timestamp).toLocaleTimeString()}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
