@@ -44,3 +44,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# serial-service (standalone Node process, not part of Next.js build)
+serial-service/node_modules/
+serial-service/dist/
+serial-service/logs/
+serial-service/.env
