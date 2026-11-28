@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest';
+import { normalizeMeasurement } from '../src/normalizer';
+import type { ParsedFrame } from '../src/parser';
+
+function makeFrame(rawValue: string): ParsedFrame {
+  return {
+    frameId: 'test-frame-id',
+    rawValue,
+    numericRawValue: Number(rawValue),
+    rawHex: '02914220',
+    receivedAt: '2026-11-28T10:00:00.000Z',
+  };
+}
+
+describe('normalizeMeasurement', () => {
+  it('convierte los 3 valores reales observados con factor 0.1 conservando precisión exacta', () => {
+    const opts = {
+      scaleFactor: 0.1,
+      unit: 'N·m',
+      deviceId: 'torque_comparator',
+      source: 'simulator' as const,
+    };
+
+    const m1 = normalizeMeasurement(makeFrame('2590'), opts);
+    const m2 = normalizeMeasurement(makeFrame('2609'), opts);
+    const m3 = normalizeMeasurement(makeFrame('2652'), opts);
+
+    expect(m1.measured_value).toBe(259);
+    expect(m2.measured_value).toBe(260.9);
+    expect(m3.measured_value).toBe(265.2);
+
+    expect(m2.raw_value).toBe('2609');
+    expect(m2.scale_factor).toBe(0.1);
+    expect(m2.unit).toBe('N·m');
+    expect(m2.reading_id).toBe('test-frame-id');
+  });
+
+  it('soporta factores de escala configurables distintos', () => {
+    const m = normalizeMeasurement(makeFrame('1234'), {
+      scaleFactor: 0.01,
+      unit: 'N·m',
+      deviceId: 'torque_comparator',
+      source: 'serial_port',
+    });
+    expect(m.measured_value).toBe(12.34);
+    expect(m.scale_factor).toBe(0.01);
+  });
+
+  it('lanza error si el factor de escala es inválido', () => {
+    expect(() =>
+      normalizeMeasurement(makeFrame('2590'), {
+        scaleFactor: 0,
+        unit: 'N·m',
+        deviceId: 'torque_comparator',
+        source: 'serial_port',
+      })
+    ).toThrow();
+  });
+});
