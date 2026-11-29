@@ -121,8 +121,9 @@ npm run sim
 3. En Orinoco, ir a **Calibración → Nueva Calibración**, seleccionar un torquímetro y su patrón, e iniciar la sesión borrador.
 4. En el **Paso 2**, aparecerá el panel **Puente Serial — Comprobador de Torque** mostrando el estado real (`Comprobador conectado · Esperando lecturas`).
 5. Seleccionar explícitamente el **punto de calibración activo** (ej. `P1`, `P2`, etc.).
-6. Realizar la medición física y pulsar **«Imprimir»** en el comprobador.
-7. La lectura aparecerá en la tabla de repeticiones del punto activo y se guardará automáticamente mediante el flujo existente (`raw_payload`).
+6. Si el factor es provisional, marcar **«Aceptar factor provisional»** en el panel. Para sobrescribir una celda ya cargada, marcar **«Reemplazar lectura en celda ocupada»**.
+7. Realizar la medición física y pulsar **«Imprimir»** en el comprobador.
+8. La lectura aparecerá en la tabla de repeticiones del punto activo y se guardará automáticamente mediante el flujo existente (`raw_payload`). Las lecturas rechazadas (unidad desconocida, fuera de rango, valor improbable frente al nominal o celda ocupada) quedan registradas como `status: rejected` con su motivo en `serial_traceability`.
 
 ---
 
@@ -155,8 +156,9 @@ npm test
 
 Incluye:
 - Pruebas del parser con los bytes reales de `captura_serial_01.bin`, fragmentación, múltiples tramas consecutivas, prefijos inválidos, valores no numéricos, bytes residuales y lecturas repetidas legítimas.
-- Pruebas del normalizador metrológico.
+- Pruebas del normalizador metrológico y de la configuración (unidades, validación del factor, terminador, ruta de captura).
 - Pruebas de integración WebSocket verificando rechazo por `Origin` no autorizado (`403`), rechazo por token inválido (`401`) y transmisión completa desde el simulador.
+- Pruebas de la política de aceptación del frontend (`src/lib/serialReadingPolicy.test.ts`), ejecutables con `npm test` desde `NDT_Frontend`.
 
 ---
 

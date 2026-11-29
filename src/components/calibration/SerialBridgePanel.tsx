@@ -47,6 +47,10 @@ interface SerialBridgePanelProps {
   sessionId: number | null;
   disabled?: boolean;
   unassociatedWarning?: string | null;
+  acceptProvisional: boolean;
+  onToggleProvisional: (value: boolean) => void;
+  replaceOccupied: boolean;
+  onToggleReplace: (value: boolean) => void;
 }
 
 const STATE_BADGE: Record<
@@ -106,6 +110,10 @@ export function SerialBridgePanel({
   sessionId,
   disabled = false,
   unassociatedWarning,
+  acceptProvisional,
+  onToggleProvisional,
+  replaceOccupied,
+  onToggleReplace,
 }: SerialBridgePanelProps) {
   const [tokenInput, setTokenInput] = useState("");
   const badge = STATE_BADGE[connectionState];
@@ -201,12 +209,21 @@ export function SerialBridgePanel({
                   Puerto: <strong className="font-mono">{status.port}</strong> ·
                   Factor de escala:{" "}
                   <strong className="font-mono">{status.scale_factor}</strong>{" "}
-                  ({status.unit})
-                  {status.scale_factor === 0.1 && (
-                    <span className="ml-1 opacity-80">
-                      (provisional — configurado en servicio local)
+                  ({status.unit}) · Validación:{" "}
+                  <strong className="font-mono">
+                    {status.scale_factor_validation_id ?? "no informada"}
+                  </strong>
+                  {status.scale_factor_provisional && (
+                    <span className="ml-1" style={{ color: "#f59e0b" }}>
+                      (PROVISIONAL)
                     </span>
                   )}
+                  {typeof status.invalid_frames === "number" &&
+                    status.invalid_frames > 0 && (
+                      <span className="ml-1 opacity-80">
+                        · {status.invalid_frames} tramas descartadas
+                      </span>
+                    )}
                 </>
               ) : (
                 "Conecta con el servicio local Node.js (127.0.0.1) para recibir lecturas al pulsar «Imprimir»."
@@ -219,6 +236,7 @@ export function SerialBridgePanel({
         <div className="flex items-center gap-2">
           {status?.simulation_mode &&
             status.device_connected &&
+            selectedPointIndex !== null &&
             !disabled && (
               <button
                 type="button"
@@ -413,6 +431,33 @@ export function SerialBridgePanel({
             );
           })}
         </div>
+      </div>
+
+      {/* Confirmaciones explícitas del operador ante lecturas dudosas */}
+      <div
+        className="pt-2.5 flex flex-wrap items-center gap-4 text-[11px]"
+        style={{ borderTop: "1px solid var(--border-color)" }}
+      >
+        <label className="flex items-center gap-1.5 cursor-pointer" style={{ color: "var(--text-main)" }}>
+          <input
+            type="checkbox"
+            checked={acceptProvisional}
+            onChange={(e) => onToggleProvisional(e.target.checked)}
+            disabled={disabled || !status?.scale_factor_provisional}
+            title="Requerido cuando el factor de escala no tiene validación documentada"
+          />
+          Aceptar factor provisional
+        </label>
+        <label className="flex items-center gap-1.5 cursor-pointer" style={{ color: "var(--text-main)" }}>
+          <input
+            type="checkbox"
+            checked={replaceOccupied}
+            onChange={(e) => onToggleReplace(e.target.checked)}
+            disabled={disabled}
+            title="Permite sobrescribir una celda que ya tiene lectura"
+          />
+          Reemplazar lectura en celda ocupada
+        </label>
       </div>
 
       {/* Última medición recibida */}

@@ -41,6 +41,7 @@ import { AddClientModal } from "@/components/calibration/AddClientModal";
 import { AddCalibrationLocationModal } from "@/components/calibration/AddCalibrationLocationModal";
 import { isSameCategory } from "@/lib/categoryUtils";
 import { useSerialBridge } from "@/lib/useSerialBridge";
+import { canAcceptSerialReading } from "@/lib/serialReadingPolicy";
 import {
   TORQUE_UNITS,
   convertTorque,
@@ -265,12 +266,29 @@ export default function NewCalibrationPage() {
     pointIndex: number;
     repIndex: number;
   } | null>(null);
+  // Refs sincrónicos: dos lecturas que lleguen en el mismo tick no deben
+  // sobrescribir la misma celda antes de que React confirme el render.
+  const selectedSerialCellRef = useRef(selectedSerialCell);
+  const updateSelectedSerialCell = useCallback(
+    (cell: typeof selectedSerialCell) => {
+      selectedSerialCellRef.current = cell;
+      setSelectedSerialCell(cell);
+    },
+    [],
+  );
   const [serialTraceability, setSerialTraceability] = useState<
     SerialTraceabilityEntry[]
   >([]);
   const [serialUnassociatedWarning, setSerialUnassociatedWarning] = useState<
     string | null
   >(null);
+  // Confirmaciones explícitas del operador para lecturas dudosas.
+  const [acceptProvisional, setAcceptProvisional] = useState(false);
+  const [replaceOccupied, setReplaceOccupied] = useState(false);
+  const gridDataMapRef = useRef(gridDataMap);
+  useEffect(() => {
+    gridDataMapRef.current = gridDataMap;
+  }, [gridDataMap]);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [autoSaving, setAutoSaving] = useState(false);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -515,11 +533,11 @@ export default function NewCalibrationPage() {
     setReportUnit("");
     setActiveSessionId(null);
     setLastSavedAt(null);
-    setSelectedSerialCell(null);
+    updateSelectedSerialCell(null);
     setSerialTraceability([]);
     setSerialUnassociatedWarning(null);
     localStorage.removeItem(DRAFT_KEY);
-  }, [selectedInstrument]);
+  }, [selectedInstrument, updateSelectedSerialCell]);
 
   // Derived selections needed for queries
   const selectedInst = instruments.find(
@@ -818,7 +836,14 @@ export default function NewCalibrationPage() {
     const restoredTrace = (rawPayload as { serial_traceability?: unknown })
       .serial_traceability;
     if (Array.isArray(restoredTrace)) {
-      setSerialTraceability(restoredTrace as SerialTraceabilityEntry[]);
+      setSerialTraceability(
+        (restoredTrace as SerialTraceabilityEntry[]).map((entry) => ({
+          ...entry,
+          status: entry.status ?? "accepted",
+          reason: entry.reason ?? null,
+          converted_value: entry.converted_value ?? null,
+        })),
+      );
     }
   }, [gridRecoveryTrigger, grids]);
 
@@ -845,46 +870,78 @@ export default function NewCalibrationPage() {
         return;
       }
 
-      if (!selectedSerialCell) {
-        setSerialUnassociatedWarning(
-          `Lectura ${measurement.measured_value} ${measurement.unit} (raw: ${measurement.raw_value}) descartada de la grilla: haz clic en una celda o selecciona el punto de calibración activo.`,
-        );
-        toast.error(
-          "Selecciona una celda o punto de calibración antes de pulsar «Imprimir».",
+      const traceEntry = (
+        status: "accepted" | "rejected",
+        reason: string | null,
+        pointIndex: number,
+        nominalValue: string,
+        convertedValue: number | null,
+      ): SerialTraceabilityEntry => ({
+        reading_id: measurement.reading_id,
+        session_id: activeSessionId,
+        point_index: pointIndex,
+        nominal_value: nominalValue,
+        raw_value: measurement.raw_value,
+        measured_value: measurement.measured_value,
+        converted_value: convertedValue,
+        source_unit: measurement.unit,
+        target_unit: activeReadingUnit ?? measurement.unit,
+        scale_factor: measurement.scale_factor,
+        scale_factor_validation_id: measurement.scale_factor_validation_id,
+        frame_hex: measurement.frame_hex,
+        source: measurement.source,
+        timestamp: measurement.timestamp,
+        status,
+        reason,
+      });
+
+      const reject = (reason: string, pointIndex = -1, nominalValue = "") => {
+        setSerialUnassociatedWarning(reason);
+        toast.error(reason);
+        setSerialTraceability((prev) => [
+          ...prev,
+          traceEntry("rejected", reason, pointIndex, nominalValue, null),
+        ]);
+      };
+
+      const activeCell = selectedSerialCellRef.current;
+      if (!activeCell) {
+        reject(
+          `Lectura ${measurement.measured_value} ${measurement.unit} (raw: ${measurement.raw_value}) descartada: seleccioná una celda o el punto activo antes de pulsar «Imprimir».`,
         );
         return;
       }
 
-      const { pointIndex, repIndex } = selectedSerialCell;
+      const { pointIndex, repIndex } = activeCell;
       const gridId = torqueGrid?.id ?? "grid_torque_matrix";
-      const currentGrid = gridDataMap[gridId] || {};
-      const targetRow = currentGrid[pointIndex];
+      const targetRow = gridDataMapRef.current[gridId]?.[pointIndex];
 
       if (!targetRow) {
-        const msg = `El punto seleccionado (P${pointIndex + 1}) no existe en la grilla actual.`;
-        setSerialUnassociatedWarning(msg);
-        toast.error(msg);
+        reject(`El punto seleccionado (P${pointIndex + 1}) no existe en la grilla actual.`, pointIndex);
         return;
       }
-
-      const fromUnit = tryParseTorqueUnit(measurement.unit);
-      const toUnit = activeReadingUnit ?? fromUnit;
-      const convertedValue =
-        fromUnit && toUnit && fromUnit !== toUnit
-          ? parseFloat(
-              convertTorque(
-                measurement.measured_value,
-                fromUnit,
-                toUnit,
-              ).toFixed(6),
-            )
-          : measurement.measured_value;
 
       const maxReps = torqueGrid?.settings?.max_iterations ?? 15;
       if (repIndex >= maxReps) {
-        toast.error(
-          `El punto P${pointIndex + 1} alcanzó el máximo de ${maxReps} repeticiones.`,
-        );
+        reject(`El punto P${pointIndex + 1} alcanzó el máximo de ${maxReps} repeticiones.`, pointIndex, targetRow.nominal_value || "");
+        return;
+      }
+
+      const existingReading = (targetRow.readings || "").split(",")[repIndex] ?? "";
+      const decision = canAcceptSerialReading({
+        measurement,
+        readingUnit: activeReadingUnit,
+        instrumentUnit: selectedInst?.unit,
+        rangeMin: selectedInst?.range_min,
+        rangeMax: selectedInst?.range_max,
+        nominalValue: targetRow.nominal_value,
+        existingReading,
+        allowReplace: replaceOccupied,
+        acceptProvisional,
+      });
+
+      if (!decision.accepted) {
+        reject(decision.reason, pointIndex, targetRow.nominal_value || "");
         return;
       }
 
@@ -895,14 +952,13 @@ export default function NewCalibrationPage() {
       while (nextReps.length <= repIndex) {
         nextReps.push("");
       }
-      nextReps[repIndex] = String(convertedValue);
+      nextReps[repIndex] = String(decision.value);
 
       setSerialUnassociatedWarning(null);
-
       setGridDataMap((prev) => {
         const g = prev[gridId] || {};
         const r = g[pointIndex] || {};
-        return {
+        const next = {
           ...prev,
           [gridId]: {
             ...g,
@@ -912,11 +968,18 @@ export default function NewCalibrationPage() {
             },
           },
         };
+        gridDataMapRef.current = next;
+        return next;
       });
+
+      setSerialTraceability((prev) => [
+        ...prev,
+        traceEntry("accepted", null, pointIndex, targetRow.nominal_value || "", decision.value),
+      ]);
 
       const nextRepIndex = repIndex + 1;
       if (nextRepIndex < maxReps) {
-        setSelectedSerialCell({ pointIndex, repIndex: nextRepIndex });
+        updateSelectedSerialCell({ pointIndex, repIndex: nextRepIndex });
         requestAnimationFrame(() => {
           const nextInput = document.querySelector<HTMLInputElement>(
             `[data-serial-cell="${pointIndex}-${nextRepIndex}"]`,
@@ -926,39 +989,23 @@ export default function NewCalibrationPage() {
           }
         });
       }
-
-      setSerialTraceability((prev) => [
-        ...prev,
-        {
-          reading_id: measurement.reading_id,
-          session_id: activeSessionId,
-          point_index: pointIndex,
-          nominal_value: targetRow.nominal_value || "",
-          raw_value: measurement.raw_value,
-          measured_value: measurement.measured_value,
-          converted_value: convertedValue,
-          source_unit: measurement.unit,
-          target_unit: toUnit ?? measurement.unit,
-          scale_factor: measurement.scale_factor,
-          frame_hex: measurement.frame_hex,
-          source: measurement.source,
-          timestamp: measurement.timestamp,
-        },
-      ]);
     },
     [
       isTorque,
       activeSessionId,
       budgetResult,
-      selectedSerialCell,
       torqueGrid,
-      gridDataMap,
       activeReadingUnit,
+      selectedInst,
+      replaceOccupied,
+      acceptProvisional,
+      updateSelectedSerialCell,
     ],
   );
 
   const serialBridge = useSerialBridge({
     enabled: Boolean(isTorque && activeSessionId && !budgetResult),
+    sessionId: activeSessionId,
     onMeasurement: handleSerialMeasurement,
   });
 
@@ -1306,7 +1353,7 @@ export default function NewCalibrationPage() {
     return () => {
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     };
-  }, [gridDataMap, activeSessionId, triggerAutoSave]);
+  }, [gridDataMap, serialTraceability, activeSessionId, triggerAutoSave]);
 
   // ─── Validate required fields ───
   const validateFields = useCallback((): boolean => {
@@ -2902,7 +2949,7 @@ export default function NewCalibrationPage() {
                   selectedRepIndex={selectedSerialCell?.repIndex ?? null}
                   onSelectPoint={(idx) => {
                     if (idx === null) {
-                      setSelectedSerialCell(null);
+                      updateSelectedSerialCell(null);
                     } else {
                       const gId = torqueGrid?.id ?? "grid_torque_matrix";
                       const row = gridDataMap[gId]?.[idx];
@@ -2912,7 +2959,7 @@ export default function NewCalibrationPage() {
                       const firstEmpty = reps.findIndex((s) => s === "");
                       const targetRep =
                         firstEmpty !== -1 ? firstEmpty : reps.filter(Boolean).length;
-                      setSelectedSerialCell({
+                      updateSelectedSerialCell({
                         pointIndex: idx,
                         repIndex: targetRep,
                       });
@@ -2923,6 +2970,10 @@ export default function NewCalibrationPage() {
                   sessionId={activeSessionId}
                   disabled={Boolean(budgetResult)}
                   unassociatedWarning={serialUnassociatedWarning}
+                  acceptProvisional={acceptProvisional}
+                  onToggleProvisional={setAcceptProvisional}
+                  replaceOccupied={replaceOccupied}
+                  onToggleReplace={setReplaceOccupied}
                 />
               )}
 
@@ -2946,7 +2997,7 @@ export default function NewCalibrationPage() {
                       onSelectSerialCell={
                         isTorque && grid.id === (torqueGrid?.id ?? "grid_torque_matrix")
                           ? (cell) => {
-                              setSelectedSerialCell(cell);
+                              updateSelectedSerialCell(cell);
                               setSerialUnassociatedWarning(null);
                             }
                           : undefined
