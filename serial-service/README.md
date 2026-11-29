@@ -2,10 +2,10 @@
 
 Servicio local en Node.js + TypeScript para capturar tramas del comprobador de torque vía puerto serial USB (`9600 8N1`) y enviarlas en tiempo real al frontend de **Orinoco Quality & Control (LIMS NDT)** mediante un servidor WebSocket autenticado en `127.0.0.1`.
 
-> **Advertencia metrológica sobre `SCALE_FACTOR=0.1`:**
-> El factor `0.1` (`valor_real = valor_recibido × 0.1`) está respaldado por 3 mediciones observadas en laboratorio (`2590 → 259.0 N·m`, `2609 → 260.9 N·m`, `2652 → 265.2 N·m`). No debe asumirse como universal para todos los rangos o unidades del comprobador sin validación adicional. Por seguridad metrológica, solo es configurable en el archivo `.env` de este servicio y no desde la interfaz web.
+> **Documentación metrológica sobre `SCALE_FACTOR=0.1`:**
+> El factor `0.1` (`valor_medido = valor_recibido × 0.1`) decodifica el campo serial entero a la indicación del comprobador. Está documentado en [`docs/scale-factor-validation.md`](docs/scale-factor-validation.md) con tres observaciones directas (`2590 → 259.0 N·m`, `2609 → 260.9 N·m`, `2652 → 265.2 N·m`) y el hash de la captura de origen. Ese acta cubre **la conversión de formato**, no la calibración del instrumento: para certificar se requiere además el informe de calibración vigente del comparador. El factor solo se configura en el `.env` del servicio, nunca desde la interfaz web.
 >
-> El servicio **no inicia** sin `SCALE_FACTOR` (explícito) ni `SCALE_FACTOR_VALIDATION_ID`, que debe identificar la validación documentada del coeficiente. Si el factor sigue siendo provisional (`SCALE_FACTOR_PROVISIONAL=true` o un id que empiece con `PROVISIONAL-`), el frontend exige la confirmación explícita «Aceptar factor provisional» antes de registrar cada sesión.
+> El servicio **no inicia** sin `SCALE_FACTOR` (explícito) ni `SCALE_FACTOR_VALIDATION_ID`, que debe identificar el acta documentada. Si el factor sigue siendo provisional (`SCALE_FACTOR_PROVISIONAL=true` o un id que empiece con `PROVISIONAL-`), el frontend exige la confirmación explícita «Aceptar factor provisional» antes de registrar cada sesión.
 
 ---
 
@@ -68,8 +68,8 @@ SERIAL_FLOW_CONTROL=none
 SERIAL_TERMINATOR_HEX=0D
 
 SCALE_FACTOR=0.1
-SCALE_FACTOR_VALIDATION_ID=PROVISIONAL-3-SAMPLES-2026-11-28
-SCALE_FACTOR_PROVISIONAL=true
+SCALE_FACTOR_VALIDATION_ID=VAL-FACTOR-2026-11-29-01
+SCALE_FACTOR_PROVISIONAL=false
 MEASUREMENT_UNIT=N·m
 DEVICE_ID=torque_comparator
 
@@ -79,6 +79,8 @@ WS_AUTH_TOKEN=reemplazar-por-token-seguro-de-al-menos-16-caracteres
 
 SIMULATION_MODE=false
 ```
+
+El ID `VAL-FACTOR-2026-11-29-01` corresponde al acta [`docs/scale-factor-validation.md`](docs/scale-factor-validation.md). No debe reutilizarse para una combinación distinta de factor, unidad o dispositivo: en ese caso se emite un ID nuevo y el factor vuelve a ser provisional hasta documentarse.
 
 > `MEASUREMENT_UNIT` debe ser una de `N·m`, `kN·m`, `kgf·cm`, `lbf·ft`, `lbf·in` (se aceptan variantes como `N.m`). La captura de simulación vive en `serial-service/fixtures/captura_serial_01.bin`; si se define `SIMULATION_CAPTURE_PATH`, puede ser absoluta o relativa al directorio desde el que se ejecuta el servicio, y se valida al arrancar.
 
@@ -116,7 +118,7 @@ npm run sim
 3. En Orinoco, ir a **Calibración → Nueva Calibración**, seleccionar un torquímetro y su patrón, e iniciar la sesión borrador.
 4. En el **Paso 2**, aparecerá el panel **Puente Serial — Comprobador de Torque** mostrando el estado real (`Comprobador conectado · Esperando lecturas`).
 5. Seleccionar explícitamente el **punto de calibración activo** (ej. `P1`, `P2`, etc.).
-6. Si el factor es provisional, marcar **«Aceptar factor provisional»** en el panel. Para sobrescribir una celda ya cargada, marcar **«Reemplazar lectura en celda ocupada»**.
+6. Con la configuración documentada del acta no hace falta marcar **«Aceptar factor provisional»**. Si el factor está marcado como provisional, el panel lo exige. Para sobrescribir una celda ya cargada, marcar **«Reemplazar lectura en celda ocupada»**.
 7. Realizar la medición física y pulsar **«Imprimir»** en el comprobador.
 8. La lectura aparecerá en la tabla de repeticiones del punto activo y se guardará automáticamente mediante el flujo existente (`raw_payload`). Las lecturas rechazadas (unidad desconocida, fuera de rango, valor improbable frente al nominal o celda ocupada) quedan registradas como `status: rejected` con su motivo en `serial_traceability`.
 
@@ -194,7 +196,7 @@ Después abrir el frontend en la PC, pegar el `WS_AUTH_TOKEN` en el panel **Puen
 ### Cambiar la configuración
 
 ```powershell
-.\scripts\deploy-windows.ps1 -Reconfigure -SerialPort COM4 -ScaleFactor 0.1 -ScaleFactorValidationId VAL-2026-11-29 -Provisional:$false
+.\scripts\deploy-windows.ps1 -Reconfigure -SerialPort COM4 -ScaleFactor 0.1 -ScaleFactorValidationId VAL-FACTOR-2026-11-29-01 -Provisional:$false
 ```
 
 Los valores no pasados por parámetro se preguntan (o se toman del `.env` actual con `-NonInteractive`); el token solo se cambia con `-WsAuthToken` y `-ShowToken` lo muestra para pegarlo en el panel. **Ningún cambio del servicio requiere rebuild del frontend**: ni el token, ni el puerto COM, ni el factor, ni el origen permitido (este último se ajusta en el `.env` local y se reinicia el servicio).
@@ -205,4 +207,4 @@ Otras opciones: `-NodePath 'C:\Program Files\nodejs\node.exe'`, `-RunLevel Highe
 
 - La tarea dispara **al iniciar sesión del usuario actual**, sin guardar contraseñas: hace falta auto-login. Para arrancar antes del login se necesita NSSM.
 - El WS escucha en `ws://127.0.0.1:8765`. Ese host loopback se considera potencialmente confiable, así que funciona desde una página HTTPS de Vercel sin proxy `wss`; lo que sí es obligatorio es listar el origen exacto en `ALLOWED_ORIGINS`.
-- El gate metrológico sigue siendo obligatorio: `SCALE_FACTOR_VALIDATION_ID` real y `SCALE_FACTOR_PROVISIONAL=false` antes de certificar. El script avisa, pero no lo fuerza.
+- El gate metrológico sigue siendo obligatorio: `SCALE_FACTOR_VALIDATION_ID` real y `SCALE_FACTOR_PROVISIONAL=false` antes de certificar. La configuración de fábrica apunta al acta `VAL-FACTOR-2026-11-29-01`; cualquier cambio de factor, unidad o dispositivo requiere un ID nuevo y el flag en `true` hasta documentarlo. El script avisa si queda provisional, pero no lo fuerza.

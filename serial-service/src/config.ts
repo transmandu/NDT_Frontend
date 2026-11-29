@@ -143,8 +143,9 @@ export function loadConfig(
   }
   const deviceId = (env.DEVICE_ID ?? 'torque_comparator').trim() || 'torque_comparator';
 
-  // El factor de escala es una constante metrológica: debe estar asociada a una
-  // validación documentada. Sin ese identificador el servicio no emite lecturas.
+  // El factor de escala es una constante metrológica: debe estar asociada a un
+  // acta documentada (docs/scale-factor-validation.md). Sin ese identificador el
+  // servicio no emite lecturas.
   const scaleFactorValidationId = (env.SCALE_FACTOR_VALIDATION_ID ?? '').trim();
   if (scaleFactorValidationId.length < 6) {
     throw new Error(

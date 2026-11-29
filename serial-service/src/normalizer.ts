@@ -28,11 +28,13 @@ export interface NormalizationOptions {
  * Normaliza una lectura cruda del comprobador aplicando el factor de escala configurado.
  *
  * NOTA METROLÓGICA:
- * - El factor de escala inicial (0.1) está respaldado por 3 mediciones de laboratorio
- *   (2590 -> 259.0, 2609 -> 260.9, 2652 -> 265.2) y se mantiene explícito y documentado.
+ * - El factor 0.1 convierte el campo serial entero a la indicación del equipo: está
+ *   documentado en docs/scale-factor-validation.md con ID VAL-FACTOR-2026-11-29-01
+ *   (2590 -> 259.0, 2609 -> 260.9, 2652 -> 265.2). Cubre la decodificación, no la
+ *   calibración del comparador.
  * - No se aplican redondeos arbitrarios; únicamente se elimina el ruido de punto flotante
  *   IEEE-754 (p. ej. 2609 * 0.1 = 260.90000000000003) con toPrecision(12).
- * - Se conserva siempre el valor original (raw_value), el factor y la unidad.
+ * - Se conserva siempre el valor original (raw_value), el factor, el ID documentado y la unidad.
  */
 export function normalizeMeasurement(
   frame: ParsedFrame,

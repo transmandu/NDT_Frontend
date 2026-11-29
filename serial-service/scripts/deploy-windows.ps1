@@ -8,7 +8,7 @@
 
     Ejemplos:
         .\scripts\deploy-windows.ps1
-        .\scripts\deploy-windows.ps1 -Reconfigure -SerialPort COM4 -ScaleFactor 0.1 -ScaleFactorValidationId VAL-2026-11-29 -Provisional:$false
+        .\scripts\deploy-windows.ps1 -Reconfigure -SerialPort COM4 -ScaleFactor 0.1 -ScaleFactorValidationId VAL-FACTOR-2026-11-29-01 -Provisional:$false
         .\scripts\deploy-windows.ps1 -Reconfigure -NonInteractive -NodePath 'C:\Program Files\nodejs\node.exe' -ShowToken
         .\scripts\deploy-windows.ps1 -SkipInstall -SkipTests
 #>
@@ -133,8 +133,8 @@ foreach ($key in @('SERIAL_PORT', 'SCALE_FACTOR', 'SCALE_FACTOR_VALIDATION_ID', 
 
 $serialPortValue = Resolve-Value -Bound $bound -Name 'SerialPort' -Current $current['SERIAL_PORT'] -Default 'COM3' -Prompt 'Puerto COM'
 $scaleValue = Resolve-Value -Bound $bound -Name 'ScaleFactor' -Current $current['SCALE_FACTOR'] -Default '0.1' -Prompt 'SCALE_FACTOR'
-$validationValue = Resolve-Value -Bound $bound -Name 'ScaleFactorValidationId' -Current $current['SCALE_FACTOR_VALIDATION_ID'] -Default 'PROVISIONAL-3-SAMPLES-2026-11-28' -Prompt 'SCALE_FACTOR_VALIDATION_ID'
-$provisionalValue = Resolve-Value -Bound $bound -Name 'Provisional' -Current $current['SCALE_FACTOR_PROVISIONAL'] -Default 'true' -Prompt 'SCALE_FACTOR_PROVISIONAL (true/false)'
+$validationValue = Resolve-Value -Bound $bound -Name 'ScaleFactorValidationId' -Current $current['SCALE_FACTOR_VALIDATION_ID'] -Default 'VAL-FACTOR-2026-11-29-01' -Prompt 'SCALE_FACTOR_VALIDATION_ID'
+$provisionalValue = Resolve-Value -Bound $bound -Name 'Provisional' -Current $current['SCALE_FACTOR_PROVISIONAL'] -Default 'false' -Prompt 'SCALE_FACTOR_PROVISIONAL (true/false)'
 $unitValue = Resolve-Value -Bound $bound -Name 'MeasurementUnit' -Current $current['MEASUREMENT_UNIT'] -Default 'N·m' -Prompt 'MEASUREMENT_UNIT'
 $originsValue = Resolve-Value -Bound $bound -Name 'AllowedOrigins' -Current $current['ALLOWED_ORIGINS'] -Default 'http://localhost:3000,http://127.0.0.1:3000' -Prompt 'ALLOWED_ORIGINS'
 $wsPortValue = Resolve-Value -Bound $bound -Name 'WsPort' -Current $current['WS_PORT'] -Default '8765' -Prompt 'WS_PORT'
@@ -162,7 +162,7 @@ if ($tokenValue.Length -lt 16 -or $tokenValue -match 'cambia-este-token|reemplaz
 }
 $isProvisional = $provisionalValue -match '^(?i:true|1|yes)$'
 if ($isProvisional -or $validationValue -match '^PROVISIONAL-') {
-    Write-Warning 'El factor es provisional: el frontend exigirá la confirmación del operador. No apto para certificar hasta validar el coeficiente.'
+    Write-Warning 'El factor sigue marcado como provisional: el frontend exigirá la confirmación del operador. Revisá docs/scale-factor-validation.md antes de certificar.'
 }
 
 if ($needsEnv -or $Reconfigure) {
