@@ -168,15 +168,36 @@ Incluye:
 |---|---|---|
 | `Access denied` al abrir `COM3` | Tera Term, TorqueTest u otro proceso tiene el puerto abierto | Cerrar el otro programa y reiniciar el servicio |
 | `File not found` / puerto no existe | Cable desconectado o Windows reasignó el número COM | Revisar Administrador de dispositivos y actualizar `SERIAL_PORT` en `.env` |
+| `MEASUREMENT_UNIT no soportado` o `SCALE_FACTOR_VALIDATION_ID es obligatorio` | Configuración incompleta o unidad fuera del catálogo | Ajustar `.env` según la sección 5; el servicio no emite lecturas hasta que sea válida |
+| Lectura descartada por factor provisional / celda ocupada | Confirmaciones del operador desactivadas | Marcar las casillas correspondientes en el panel del paso 2 |
 | WebSocket rechazado (`403`) | El frontend corre en una URL no listada en `ALLOWED_ORIGINS` | Añadir el origen exacto (ej. `http://localhost:3000`) en `.env` |
 | WebSocket rechazado (`401`) | `WS_AUTH_TOKEN` no coincide con el token usado en el navegador | Verificar `WS_AUTH_TOKEN` y `NEXT_PUBLIC_SERIAL_WS_TOKEN` |
 | Lectura no entra en la tabla | No se seleccionó el punto activo en el panel | Seleccionar `P1..P5` antes de pulsar «Imprimir» |
+| La tarea `NdtSerialService` no arranca | Falta `dist/index.js`, `.env`, o no hay sesión iniciada | Ver `Get-ScheduledTaskInfo -TaskName NdtSerialService` y `logs/`; reconstruir con `npm run build` y volver a registrar con `-Force` |
 
 ---
 
-## 11. Despliegue en Windows e inicio automático (Mejora futura)
+## 11. Despliegue en Windows e inicio automático (requerido en producción)
 
-En esta primera versión el servicio se ejecuta manualmente (`npm start`) desde una terminal PowerShell/CMD en el equipo Windows de laboratorio.
+El puente es un proceso Node local: si no está corriendo, el panel queda en «Servicio desconectado». En la PC de laboratorio se registra como **tarea de Windows** con `scripts/register-serial-task.ps1`.
 
-**Mejora posterior planificada (no implementada aún):**
-Para ejecutarlo en segundo plano al iniciar Windows sin sesión abierta, se podrá registrar `node.exe C:\ruta\NDT_SerialService\dist\index.js` como servicio de Windows usando **NSSM (Non-Sucking Service Manager)** o **Task Scheduler**, configurando el directorio de trabajo en la raíz de `NDT_SerialService` para que cargue el `.env` local.
+1. Instalar Node 20+ y copiar esta carpeta con `node_modules`, `dist`, `.env` y `fixtures/`.
+2. Preparar el servicio: `npm ci`, `npm run build`, y copiar `.env.example` a `.env` completando `WS_AUTH_TOKEN`, `SCALE_FACTOR` y `SCALE_FACTOR_VALIDATION_ID`.
+3. Desde PowerShell, en la raíz de `serial-service`:
+
+```powershell
+.\scripts\register-serial-task.ps1
+```
+
+Si `node.exe` no está en el `PATH`: `.\scripts\register-serial-task.ps1 -NodePath 'C:\Program Files\nodejs\node.exe'`. Si el puerto COM exige elevación, agregar `-RunLevel Highest`.
+
+El script crea la tarea `NdtSerialService` con disparador **al iniciar sesión del usuario actual**, directorio de trabajo en la raíz de `serial-service` (imprescindible para cargar `.env` y `fixtures/`), sin límite de ejecución, 3 reintentos y `IgnoreNew` para no abrir dos instancias. **No guarda contraseñas**: requiere auto-login en la PC o que alguien inicie sesión. Si necesitara arrancar antes del login, se requiere un servicio de Windows (NSSM), no esta tarea.
+
+Verificación y mantenimiento:
+
+```powershell
+Start-ScheduledTask -TaskName NdtSerialService
+Get-ScheduledTaskInfo -TaskName NdtSerialService   # LastTaskResult debe ser 0
+```
+
+Después abrí el frontend y confirmá que el panel serial muestre el puerto y el factor configurado; los errores de arranque quedan en `logs/`. Para actualizar la tarea volvé a ejecutar el script con `-Force`; para eliminarla, `.\scripts\register-serial-task.ps1 -Unregister`.
