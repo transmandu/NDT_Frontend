@@ -56,7 +56,7 @@ Esto compila el código TypeScript (`src/`) hacia `dist/`.
 
 ## 5. Configuración del entorno (`.env`)
 
-Copiar `.env.example` a `.env` y ajustar:
+En Windows, el script de despliegue (sección 11) genera el `.env` automáticamente. Para configurarlo a mano, copiar `.env.example` a `.env` y ajustar:
 
 ```env
 SERIAL_PORT=COM3
@@ -177,27 +177,37 @@ Incluye:
 
 ---
 
-## 11. Despliegue en Windows e inicio automático (requerido en producción)
+## 11. Despliegue en Windows (un comando)
 
-El puente es un proceso Node local: si no está corriendo, el panel queda en «Servicio desconectado». En la PC de laboratorio se registra como **tarea de Windows** con `scripts/register-serial-task.ps1`.
-
-1. Instalar Node 20+ y copiar esta carpeta con `node_modules`, `dist`, `.env` y `fixtures/`.
-2. Preparar el servicio: `npm ci`, `npm run build`, y copiar `.env.example` a `.env` completando `WS_AUTH_TOKEN`, `SCALE_FACTOR` y `SCALE_FACTOR_VALIDATION_ID`.
-3. Desde PowerShell, en la raíz de `serial-service`:
+En la PC de laboratorio, con Node 20+ instalado y esta carpeta copiada, abrir PowerShell en la raíz de `serial-service` y ejecutar:
 
 ```powershell
-.\scripts\register-serial-task.ps1
+.\scripts\deploy-windows.ps1
 ```
 
-Si `node.exe` no está en el `PATH`: `.\scripts\register-serial-task.ps1 -NodePath 'C:\Program Files\nodejs\node.exe'`. Si el puerto COM exige elevación, agregar `-RunLevel Highest`.
+El script hace todo el camino crítico: crea `.env` desde `.env.example` (generando un `WS_AUTH_TOKEN` aleatorio si no existe), valida el factor y el token, ejecuta `npm ci`, `npm run build` y `npm test`, y registra la tarea `NdtSerialService`. Es **idempotente**: si `.env` ya existe, lo conserva sin preguntar. Si la política de ejecución de PowerShell bloquea el script, invocarlo con `powershell -ExecutionPolicy Bypass -File .\scripts\deploy-windows.ps1`.
 
-El script crea la tarea `NdtSerialService` con disparador **al iniciar sesión del usuario actual**, directorio de trabajo en la raíz de `serial-service` (imprescindible para cargar `.env` y `fixtures/`), sin límite de ejecución, 3 reintentos y `IgnoreNew` para no abrir dos instancias. **No guarda contraseñas**: requiere auto-login en la PC o que alguien inicie sesión. Si necesitara arrancar antes del login, se requiere un servicio de Windows (NSSM), no esta tarea.
-
-Verificación y mantenimiento:
+Verificación:
 
 ```powershell
-Start-ScheduledTask -TaskName NdtSerialService
-Get-ScheduledTaskInfo -TaskName NdtSerialService   # LastTaskResult debe ser 0
+Get-ScheduledTaskInfo -TaskName NdtSerialService   # LastTaskResult: 0 o 267009 (en ejecución)
+Get-Content .\logs\serial-service-$(Get-Date -Format yyyy-MM-dd).log -Tail 20
 ```
 
-Después abrí el frontend y confirmá que el panel serial muestre el puerto y el factor configurado; los errores de arranque quedan en `logs/`. Para actualizar la tarea volvé a ejecutar el script con `-Force`; para eliminarla, `.\scripts\register-serial-task.ps1 -Unregister`.
+Después abrir el frontend y confirmar que el panel serial muestre el puerto y el factor configurado.
+
+### Cambiar la configuración
+
+```powershell
+.\scripts\deploy-windows.ps1 -Reconfigure -SerialPort COM4 -ScaleFactor 0.1 -ScaleFactorValidationId VAL-2026-11-29 -Provisional:$false
+```
+
+Los valores no pasados por parámetro se preguntan (o se toman del `.env` actual con `-NonInteractive`); el token solo se cambia con `-WsAuthToken`. Agregar `-WriteFrontendEnv` para sincronizar `NDT_Frontend/.env.local` con la URL y el token del WS: como `NEXT_PUBLIC_*` se graban en el build, el frontend hay que **rebuildearlo** después.
+
+Otras opciones: `-NodePath 'C:\Program Files\nodejs\node.exe'`, `-RunLevel Highest`, `-SkipInstall`, `-SkipTests`, `-SkipTask`. Para desinstalar la tarea: `.\scripts\register-serial-task.ps1 -Unregister`.
+
+### Restricciones que no se simplifican
+
+- La tarea dispara **al iniciar sesión del usuario actual**, sin guardar contraseñas: hace falta auto-login. Para arrancar antes del login se necesita NSSM.
+- El WS escucha en `ws://127.0.0.1:8765`: una página servida por HTTPS no puede conectarse (mixed content). Si producción va por HTTPS, hay que proxyar el puerto local como `wss`.
+- El gate metrológico sigue siendo obligatorio: `SCALE_FACTOR_VALIDATION_ID` real y `SCALE_FACTOR_PROVISIONAL=false` antes de certificar. El script avisa, pero no lo fuerza.
