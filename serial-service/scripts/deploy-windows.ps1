@@ -9,7 +9,7 @@
     Ejemplos:
         .\scripts\deploy-windows.ps1
         .\scripts\deploy-windows.ps1 -Reconfigure -SerialPort COM4 -ScaleFactor 0.1 -ScaleFactorValidationId VAL-2026-11-29 -Provisional:$false
-        .\scripts\deploy-windows.ps1 -Reconfigure -NonInteractive -WriteFrontendEnv -NodePath 'C:\Program Files\nodejs\node.exe'
+        .\scripts\deploy-windows.ps1 -Reconfigure -NonInteractive -NodePath 'C:\Program Files\nodejs\node.exe' -ShowToken
         .\scripts\deploy-windows.ps1 -SkipInstall -SkipTests
 #>
 [CmdletBinding()]
@@ -21,8 +21,7 @@ param(
     [string]$RunLevel = 'Limited',
     [switch]$Reconfigure,
     [switch]$NonInteractive,
-    [switch]$WriteFrontendEnv,
-    [string]$FrontendEnvPath,
+    [switch]$ShowToken,
     [string]$SerialPort,
     [string]$ScaleFactor,
     [string]$ScaleFactorValidationId,
@@ -144,7 +143,11 @@ if ($bound.ContainsKey('WsAuthToken')) { $tokenValue = [string]$WsAuthToken }
 elseif ($current['WS_AUTH_TOKEN']) { $tokenValue = $current['WS_AUTH_TOKEN'] }
 else {
     $tokenValue = New-LocalToken
-    Write-Host 'WS_AUTH_TOKEN generado automáticamente (48 caracteres hexadecimales).'
+    Write-Host "WS_AUTH_TOKEN generado: $tokenValue"
+    Write-Host 'Copialo en el panel del frontend (Puente Serial > Autorizar); se guarda solo en ese navegador.'
+}
+if ($ShowToken) {
+    Write-Host "WS_AUTH_TOKEN actual: $tokenValue"
 }
 
 $parsedScale = 0.0
@@ -176,20 +179,6 @@ if ($needsEnv -or $Reconfigure) {
     }
     Write-EnvFile -Path $envFile -Lines (Set-EnvEntries -Lines $lines -Entries $entries)
     Write-Host ".env actualizado: '$envFile' (ignorado por git; no se commitea)."
-}
-
-if ($WriteFrontendEnv) {
-    if (-not $FrontendEnvPath) {
-        $FrontendEnvPath = Join-Path (Split-Path $serviceRoot -Parent) '.env.local'
-    }
-    $frontendFile = [System.IO.Path]::GetFullPath($FrontendEnvPath)
-    $frontendLines = if (Test-Path $frontendFile -PathType Leaf) { @(Get-Content $frontendFile) } else { @() }
-    $frontendEntries = @{
-        'NEXT_PUBLIC_SERIAL_WS_URL'   = "ws://127.0.0.1:$wsPortValue"
-        'NEXT_PUBLIC_SERIAL_WS_TOKEN' = $tokenValue
-    }
-    Write-EnvFile -Path $frontendFile -Lines (Set-EnvEntries -Lines $frontendLines -Entries $frontendEntries)
-    Write-Host ".env.local del frontend actualizado: '$frontendFile'. Hay que rebuildear el frontend para que NEXT_PUBLIC_* tome efecto."
 }
 
 if ($NodePath) {
@@ -245,4 +234,4 @@ if (-not $SkipTask) {
     }
 }
 
-Write-Host "`nDespliegue listo. Verificá en el frontend que el panel serial muestre el puerto '$serialPortValue' y el factor configurado."
+Write-Host "`nDespliegue listo. En el frontend, abrí una calibración de torque, ingresá el token en el panel serial y verificá que muestre el puerto '$serialPortValue' y el factor configurado. El origen '$originsValue' debe incluir la URL exacta de Vercel."

@@ -74,7 +74,7 @@ MEASUREMENT_UNIT=N·m
 DEVICE_ID=torque_comparator
 
 WS_PORT=8765
-ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+ALLOWED_ORIGINS=https://tu-dominio.com,http://localhost:3000
 WS_AUTH_TOKEN=reemplazar-por-token-seguro-de-al-menos-16-caracteres
 
 SIMULATION_MODE=false
@@ -82,16 +82,11 @@ SIMULATION_MODE=false
 
 > `MEASUREMENT_UNIT` debe ser una de `N·m`, `kN·m`, `kgf·cm`, `lbf·ft`, `lbf·in` (se aceptan variantes como `N.m`). La captura de simulación vive en `serial-service/fixtures/captura_serial_01.bin`; si se define `SIMULATION_CAPTURE_PATH`, puede ser absoluta o relativa al directorio desde el que se ejecuta el servicio, y se valida al arrancar.
 
-### Configuración del Frontend (`NDT_Frontend/.env.local`)
+### Autorización del navegador (sin tocar el build)
 
-Para que el navegador autorice automáticamente la conexión con el servicio local, añadir en `NDT_Frontend/.env.local` (o ingresar el token en el panel de calibración):
+El frontend **no usa** `NEXT_PUBLIC_SERIAL_WS_URL` ni `NEXT_PUBLIC_SERIAL_WS_TOKEN`. La URL del puente es fija (`ws://127.0.0.1:8765`) y el token se ingresa una vez en el panel **Puente Serial → Autorizar** de una calibración de torque; queda guardado en `localStorage` de ese navegador. Rotar el token no requiere rebuild de Vercel: se cambia `WS_AUTH_TOKEN` en el `.env` local y se pega el nuevo valor en el panel.
 
-```env
-NEXT_PUBLIC_SERIAL_WS_URL=ws://127.0.0.1:8765
-NEXT_PUBLIC_SERIAL_WS_TOKEN=reemplazar-por-token-seguro-de-al-menos-16-caracteres
-```
-
-> El token debe coincidir exactamente con `WS_AUTH_TOKEN`.
+`ALLOWED_ORIGINS` debe contener el **origen exacto** del frontend desplegado (scheme + host + puerto), por ejemplo `https://tu-dominio.com`. El handshake del navegador envía ese `Origin`; si no coincide, el servicio responde `403`. No hay comodines: agregá también el dominio de Vercel que uses en producción. `ws://127.0.0.1` se considera origen potencialmente confiable, así que no hay bloqueo mixed-content desde una página HTTPS.
 
 ---
 
@@ -170,8 +165,8 @@ Incluye:
 | `File not found` / puerto no existe | Cable desconectado o Windows reasignó el número COM | Revisar Administrador de dispositivos y actualizar `SERIAL_PORT` en `.env` |
 | `MEASUREMENT_UNIT no soportado` o `SCALE_FACTOR_VALIDATION_ID es obligatorio` | Configuración incompleta o unidad fuera del catálogo | Ajustar `.env` según la sección 5; el servicio no emite lecturas hasta que sea válida |
 | Lectura descartada por factor provisional / celda ocupada | Confirmaciones del operador desactivadas | Marcar las casillas correspondientes en el panel del paso 2 |
-| WebSocket rechazado (`403`) | El frontend corre en una URL no listada en `ALLOWED_ORIGINS` | Añadir el origen exacto (ej. `http://localhost:3000`) en `.env` |
-| WebSocket rechazado (`401`) | `WS_AUTH_TOKEN` no coincide con el token usado en el navegador | Verificar `WS_AUTH_TOKEN` y `NEXT_PUBLIC_SERIAL_WS_TOKEN` |
+| WebSocket rechazado (`403`) | El frontend corre en un origen no listado en `ALLOWED_ORIGINS` | Añadir el origen exacto (ej. `https://tu-dominio.com`) en `.env` y re-registrar/reiniciar el servicio |
+| WebSocket rechazado (`401`) | El token guardado en el navegador no coincide con `WS_AUTH_TOKEN` | En el panel usar «Cambiar token local» y pegar el valor actual; con `-ShowToken` el script lo muestra |
 | Lectura no entra en la tabla | No se seleccionó el punto activo en el panel | Seleccionar `P1..P5` antes de pulsar «Imprimir» |
 | La tarea `NdtSerialService` no arranca | Falta `dist/index.js`, `.env`, o no hay sesión iniciada | Ver `Get-ScheduledTaskInfo -TaskName NdtSerialService` y `logs/`; reconstruir con `npm run build` y volver a registrar con `-Force` |
 
@@ -185,7 +180,7 @@ En la PC de laboratorio, con Node 20+ instalado y esta carpeta copiada, abrir Po
 .\scripts\deploy-windows.ps1
 ```
 
-El script hace todo el camino crítico: crea `.env` desde `.env.example` (generando un `WS_AUTH_TOKEN` aleatorio si no existe), valida el factor y el token, ejecuta `npm ci`, `npm run build` y `npm test`, y registra la tarea `NdtSerialService`. Es **idempotente**: si `.env` ya existe, lo conserva sin preguntar. Si la política de ejecución de PowerShell bloquea el script, invocarlo con `powershell -ExecutionPolicy Bypass -File .\scripts\deploy-windows.ps1`.
+El script hace todo el camino crítico: crea `.env` desde `.env.example` (generando un `WS_AUTH_TOKEN` aleatorio si no existe y mostrándolo por pantalla), valida el factor y el token, ejecuta `npm ci`, `npm run build` y `npm test`, y registra la tarea `NdtSerialService`. Es **idempotente**: si `.env` ya existe, lo conserva sin preguntar. Si la política de ejecución de PowerShell bloquea el script, invocarlo con `powershell -ExecutionPolicy Bypass -File .\scripts\deploy-windows.ps1`.
 
 Verificación:
 
@@ -194,7 +189,7 @@ Get-ScheduledTaskInfo -TaskName NdtSerialService   # LastTaskResult: 0 o 267009 
 Get-Content .\logs\serial-service-$(Get-Date -Format yyyy-MM-dd).log -Tail 20
 ```
 
-Después abrir el frontend y confirmar que el panel serial muestre el puerto y el factor configurado.
+Después abrir el frontend en la PC, pegar el `WS_AUTH_TOKEN` en el panel **Puente Serial → Autorizar** (se guarda en ese navegador) y confirmar que muestre el puerto y el factor configurado. Verificar además que `ALLOWED_ORIGINS` incluya el origen exacto de Vercel (`https://tu-dominio.com`); si falta, la conexión se rechaza con `403`.
 
 ### Cambiar la configuración
 
@@ -202,12 +197,12 @@ Después abrir el frontend y confirmar que el panel serial muestre el puerto y e
 .\scripts\deploy-windows.ps1 -Reconfigure -SerialPort COM4 -ScaleFactor 0.1 -ScaleFactorValidationId VAL-2026-11-29 -Provisional:$false
 ```
 
-Los valores no pasados por parámetro se preguntan (o se toman del `.env` actual con `-NonInteractive`); el token solo se cambia con `-WsAuthToken`. Agregar `-WriteFrontendEnv` para sincronizar `NDT_Frontend/.env.local` con la URL y el token del WS: como `NEXT_PUBLIC_*` se graban en el build, el frontend hay que **rebuildearlo** después.
+Los valores no pasados por parámetro se preguntan (o se toman del `.env` actual con `-NonInteractive`); el token solo se cambia con `-WsAuthToken` y `-ShowToken` lo muestra para pegarlo en el panel. **Ningún cambio del servicio requiere rebuild del frontend**: ni el token, ni el puerto COM, ni el factor, ni el origen permitido (este último se ajusta en el `.env` local y se reinicia el servicio).
 
 Otras opciones: `-NodePath 'C:\Program Files\nodejs\node.exe'`, `-RunLevel Highest`, `-SkipInstall`, `-SkipTests`, `-SkipTask`. Para desinstalar la tarea: `.\scripts\register-serial-task.ps1 -Unregister`.
 
 ### Restricciones que no se simplifican
 
 - La tarea dispara **al iniciar sesión del usuario actual**, sin guardar contraseñas: hace falta auto-login. Para arrancar antes del login se necesita NSSM.
-- El WS escucha en `ws://127.0.0.1:8765`: una página servida por HTTPS no puede conectarse (mixed content). Si producción va por HTTPS, hay que proxyar el puerto local como `wss`.
+- El WS escucha en `ws://127.0.0.1:8765`. Ese host loopback se considera potencialmente confiable, así que funciona desde una página HTTPS de Vercel sin proxy `wss`; lo que sí es obligatorio es listar el origen exacto en `ALLOWED_ORIGINS`.
 - El gate metrológico sigue siendo obligatorio: `SCALE_FACTOR_VALIDATION_ID` real y `SCALE_FACTOR_PROVISIONAL=false` antes de certificar. El script avisa, pero no lo fuerza.

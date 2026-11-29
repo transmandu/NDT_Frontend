@@ -1,17 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import toast from "react-hot-toast";
 import type {
   SerialConnectionState,
   SerialMeasurement,
   SerialServiceStatus,
 } from "@/types/calibration";
+import {
+  getSerialTokenSnapshot,
+  saveStoredSerialToken,
+  subscribeSerialToken,
+} from "./serialTokenStorage";
 
-const DEFAULT_WS_URL =
-  process.env.NEXT_PUBLIC_SERIAL_WS_URL || "ws://127.0.0.1:8765";
-const ENV_TOKEN = process.env.NEXT_PUBLIC_SERIAL_WS_TOKEN || "";
-const TOKEN_STORAGE_KEY = "ndt_serial_ws_token";
+// El servicio escucha solo en loopback; fijar la URL evita cualquier
+// NEXT_PUBLIC_* en el bundle de Vercel (cambiar el token no requiere rebuild).
+const SERIAL_WS_URL = "ws://127.0.0.1:8765";
 const MAX_PROCESSED_IDS = 500;
 const RECONNECT_DELAY_MS = 4000;
 const TOAST_DEDUPE_MS = 3000;
@@ -43,13 +53,12 @@ export function useSerialBridge({
   sessionId,
   onMeasurement,
 }: UseSerialBridgeOptions) {
-  const [token, setTokenState] = useState<string>(() => {
-    if (ENV_TOKEN) return ENV_TOKEN;
-    if (typeof window !== "undefined") {
-      return sessionStorage.getItem(TOKEN_STORAGE_KEY) || "";
-    }
-    return "";
-  });
+  // Store externo: sin setState en effects y sin mismatch de hidratación.
+  const token = useSyncExternalStore(
+    subscribeSerialToken,
+    getSerialTokenSnapshot,
+    () => "",
+  );
 
   const [connectionState, setConnectionState] =
     useState<SerialConnectionState>("service_disconnected");
@@ -94,12 +103,7 @@ export function useSerialBridge({
   }, []);
 
   const setToken = useCallback((newToken: string) => {
-    const trimmed = newToken.trim();
-    setTokenState(trimmed);
-    if (typeof window !== "undefined") {
-      if (trimmed) sessionStorage.setItem(TOKEN_STORAGE_KEY, trimmed);
-      else sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    }
+    saveStoredSerialToken(newToken.trim());
   }, []);
 
   const cleanupSocket = useCallback(() => {
@@ -139,7 +143,7 @@ export function useSerialBridge({
     cleanupSocket();
 
     try {
-      const url = new URL(DEFAULT_WS_URL);
+      const url = new URL(SERIAL_WS_URL);
       url.searchParams.set("token", token);
 
       const ws = new WebSocket(url.toString());
@@ -281,7 +285,6 @@ export function useSerialBridge({
     lastMeasurement,
     lastError,
     hasToken: Boolean(token),
-    isEnvToken: Boolean(ENV_TOKEN),
     token,
     setToken,
     manualDisconnect,

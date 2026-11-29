@@ -32,7 +32,6 @@ interface SerialBridgePanelProps {
   lastMeasurement: SerialMeasurement | null;
   lastError: string | null;
   hasToken: boolean;
-  isEnvToken: boolean;
   setToken: (token: string) => void;
   manualDisconnect: boolean;
   disconnect: () => void;
@@ -95,7 +94,6 @@ export function SerialBridgePanel({
   lastMeasurement,
   lastError,
   hasToken,
-  isEnvToken,
   setToken,
   manualDisconnect,
   disconnect,
@@ -290,7 +288,7 @@ export function SerialBridgePanel({
         </div>
       </div>
 
-      {/* Token local requerido si no está configurado en .env.local */}
+      {/* Token local: se guarda solo en este navegador, nunca en el bundle */}
       {!hasToken && (
         <div
           className="p-3 rounded flex flex-wrap items-center gap-2 text-xs"
@@ -301,7 +299,7 @@ export function SerialBridgePanel({
         >
           <KeyRound size={14} className="text-amber-500 shrink-0" />
           <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-            Ingresa el token de autorización local (<code>WS_AUTH_TOKEN</code>):
+            Ingresa el token de autorización local (<code>WS_AUTH_TOKEN</code>). Se guarda en este navegador:
           </span>
           <input
             type="password"
@@ -324,7 +322,7 @@ export function SerialBridgePanel({
         </div>
       )}
 
-      {hasToken && !isEnvToken && (
+      {hasToken && (
         <div className="flex items-center justify-end">
           <button
             type="button"
