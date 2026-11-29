@@ -416,6 +416,11 @@ export interface SerialServiceStatus {
   port: string;
   simulation_mode: boolean;
   scale_factor: number;
+  scale_factor_validation_id?: string;
+  scale_factor_provisional?: boolean;
+  dropped_bytes?: number;
+  invalid_frames?: number;
+  pending_bytes?: number;
   unit: string;
   last_error: string | null;
   updated_at: string;
@@ -429,6 +434,8 @@ export interface SerialMeasurement {
   measured_value: number;
   unit: string;
   scale_factor: number;
+  scale_factor_validation_id?: string;
+  scale_factor_provisional?: boolean;
   frame_hex: string;
   source: 'serial_port' | 'simulator';
   timestamp: string;
@@ -441,11 +448,14 @@ export interface SerialTraceabilityEntry {
   nominal_value: string;
   raw_value: string;
   measured_value: number;
-  converted_value: number;
+  converted_value: number | null;
   source_unit: string;
   target_unit: string;
   scale_factor: number;
+  scale_factor_validation_id?: string;
   frame_hex: string;
   source: 'serial_port' | 'simulator';
   timestamp: string;
+  status: 'accepted' | 'rejected';
+  reason?: string | null;
 }
