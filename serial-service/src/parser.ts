@@ -11,6 +11,8 @@ export const EXPECTED_PREFIX = Buffer.from([0x02, 0x91, 0x42, 0x20]);
 export const START_BYTE = 0x02;
 export const DEFAULT_TERMINATOR_BYTE = 0x0d; // CR
 const MAX_BUFFER_SIZE = 4096;
+const MAX_FRAME_LENGTH = 64; // prefijo + hasta 59 dígitos + terminador
+const STALE_PARTIAL_FRAME_MS = 5000;
 
 export interface ParsedFrame {
   frameId: string;
@@ -31,9 +33,18 @@ export interface ParseResult {
   invalidFrames: InvalidFrame[];
 }
 
+export interface ParserStats {
+  dropped_bytes: number;
+  invalid_frames: number;
+  pending_bytes: number;
+}
+
 export class TorqueFrameParser {
   private buffer: Buffer = Buffer.alloc(0);
   private readonly terminatorByte: number;
+  private droppedBytes = 0;
+  private invalidFramesCount = 0;
+  private lastPushAt = Date.now();
 
   constructor(terminatorByte: number = DEFAULT_TERMINATOR_BYTE) {
     this.terminatorByte = terminatorByte;
@@ -46,22 +57,26 @@ export class TorqueFrameParser {
   public push(chunk: Buffer): ParseResult {
     const frames: ParsedFrame[] = [];
     const invalidFrames: InvalidFrame[] = [];
+    const now = Date.now();
 
     if (!Buffer.isBuffer(chunk) || chunk.length === 0) {
       return { frames, invalidFrames };
     }
 
-    this.buffer = Buffer.concat([this.buffer, chunk]);
-
-    if (this.buffer.length > MAX_BUFFER_SIZE) {
+    // Una trama a medias de una conexión anterior no debe contaminar la siguiente.
+    if (this.buffer.length > 0 && now - this.lastPushAt > STALE_PARTIAL_FRAME_MS) {
       invalidFrames.push({
-        reason: 'buffer_overflow_discarded',
+        reason: 'stale_partial_frame',
         rawHex: this.buffer.toString('hex'),
         receivedAt: new Date().toISOString(),
       });
+      this.droppedBytes += this.buffer.length;
       this.buffer = Buffer.alloc(0);
-      return { frames, invalidFrames };
     }
+    this.lastPushAt = now;
+
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+    this.trimOverflow(invalidFrames);
 
     while (this.buffer.length > 0) {
       const startIndex = this.buffer.indexOf(START_BYTE);
@@ -73,6 +88,7 @@ export class TorqueFrameParser {
           rawHex: this.buffer.toString('hex'),
           receivedAt: new Date().toISOString(),
         });
+        this.droppedBytes += this.buffer.length;
         this.buffer = Buffer.alloc(0);
         break;
       }
@@ -85,6 +101,7 @@ export class TorqueFrameParser {
           rawHex: leading.toString('hex'),
           receivedAt: new Date().toISOString(),
         });
+        this.droppedBytes += leading.length;
         this.buffer = this.buffer.subarray(startIndex);
       }
 
@@ -113,6 +130,15 @@ export class TorqueFrameParser {
       const frame = this.buffer.subarray(0, termIndex + 1);
       this.buffer = this.buffer.subarray(termIndex + 1);
 
+      if (frame.length > MAX_FRAME_LENGTH) {
+        invalidFrames.push({
+          reason: 'frame_too_long',
+          rawHex: frame.toString('hex'),
+          receivedAt: new Date().toISOString(),
+        });
+        continue;
+      }
+
       const validation = this.validateAndExtract(frame);
       if ('frame' in validation) {
         frames.push(validation.frame);
@@ -121,15 +147,54 @@ export class TorqueFrameParser {
       }
     }
 
+    this.invalidFramesCount += invalidFrames.length;
     return { frames, invalidFrames };
   }
 
   public reset(): void {
     this.buffer = Buffer.alloc(0);
+    this.droppedBytes = 0;
+    this.invalidFramesCount = 0;
+    this.lastPushAt = Date.now();
   }
 
   public getPendingBytesCount(): number {
     return this.buffer.length;
+  }
+
+  public getStats(): ParserStats {
+    return {
+      dropped_bytes: this.droppedBytes,
+      invalid_frames: this.invalidFramesCount,
+      pending_bytes: this.buffer.length,
+    };
+  }
+
+  /**
+   * Ante un buffer excesivo conservar las tramas más recientes: recortar desde
+   * el último STX de la zona descartada en vez de tirar todo el buffer.
+   */
+  private trimOverflow(invalidFrames: InvalidFrame[]): void {
+    if (this.buffer.length <= MAX_BUFFER_SIZE) return;
+
+    const excess = this.buffer.length - MAX_BUFFER_SIZE;
+    let keepFrom = this.buffer.lastIndexOf(START_BYTE, excess);
+    if (keepFrom <= 0) {
+      // El inicio de la última trama puede estar más allá de la zona recortada.
+      const tailStart = this.buffer.lastIndexOf(START_BYTE);
+      keepFrom =
+        tailStart > 0 && this.buffer.length - tailStart <= MAX_BUFFER_SIZE
+          ? tailStart
+          : -1;
+    }
+    const dropped = this.buffer.subarray(0, keepFrom > 0 ? keepFrom : this.buffer.length);
+    invalidFrames.push({
+      reason: 'buffer_overflow_discarded',
+      rawHex: dropped.toString('hex'),
+      receivedAt: new Date().toISOString(),
+    });
+    this.droppedBytes += dropped.length;
+    this.buffer = keepFrom > 0 ? this.buffer.subarray(keepFrom) : Buffer.alloc(0);
   }
 
   private validateAndExtract(

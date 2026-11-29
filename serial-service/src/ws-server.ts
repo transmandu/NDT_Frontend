@@ -11,6 +11,11 @@ export interface SerialStatusPayload {
   port: string;
   simulation_mode: boolean;
   scale_factor: number;
+  scale_factor_validation_id: string;
+  scale_factor_provisional: boolean;
+  dropped_bytes: number;
+  invalid_frames: number;
+  pending_bytes: number;
   unit: string;
   last_error: string | null;
   updated_at: string;
@@ -42,10 +47,17 @@ function safeTokenCompare(provided: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+const MAX_INBOUND_MESSAGE_BYTES = 1024;
+const MIN_SIMULATION_TRIGGER_MS = 100;
+const HEARTBEAT_INTERVAL_MS = 30_000;
+
 export class LocalWsServer {
   private readonly httpServer: http.Server;
   private readonly wss: WebSocketServer;
   private readonly clients = new Set<WebSocket>();
+  private readonly alive = new WeakSet<WebSocket>();
+  private readonly lastSimulationTrigger = new WeakMap<WebSocket, number>();
+  private heartbeatTimer: NodeJS.Timeout | null = null;
   private currentStatus: SerialStatusPayload;
   private readonly onTriggerSimulation?: () => void;
 
@@ -61,6 +73,11 @@ export class LocalWsServer {
       port: config.serial.port,
       simulation_mode: config.simulation.enabled,
       scale_factor: config.metrology.scaleFactor,
+      scale_factor_validation_id: config.metrology.scaleFactorValidationId,
+      scale_factor_provisional: config.metrology.scaleFactorProvisional,
+      dropped_bytes: 0,
+      invalid_frames: 0,
+      pending_bytes: 0,
       unit: config.metrology.unit,
       last_error: null,
       updated_at: new Date().toISOString(),
@@ -117,23 +134,46 @@ export class LocalWsServer {
 
     this.wss.on('connection', (ws) => {
       this.clients.add(ws);
+      this.alive.add(ws);
       this.logger.info('Cliente WebSocket conectado', { totalClients: this.clients.size });
 
       // Enviar estado real inmediatamente al conectar
       this.sendTo(ws, { type: 'status.update', payload: this.currentStatus });
 
-      ws.on('message', (data) => {
+      ws.on('pong', () => this.alive.add(ws));
+
+      ws.on('message', (data, isBinary) => {
+        const text = data.toString('utf8');
+        if (isBinary || text.length > MAX_INBOUND_MESSAGE_BYTES) {
+          this.logger.warn('Mensaje WebSocket entrante rechazado (binario o demasiado grande)');
+          return;
+        }
+
+        let parsed: unknown;
         try {
-          const parsed = JSON.parse(data.toString('utf8')) as { type?: string };
-          if (parsed.type === 'status.request') {
-            this.sendTo(ws, { type: 'status.update', payload: this.currentStatus });
-          } else if (parsed.type === 'ping') {
-            this.sendTo(ws, { type: 'pong', timestamp: new Date().toISOString() });
-          } else if (parsed.type === 'simulation.trigger' && this.config.simulation.enabled) {
-            this.onTriggerSimulation?.();
-          }
+          parsed = JSON.parse(text);
         } catch {
           this.logger.warn('Mensaje WebSocket entrante inválido ignorado');
+          return;
+        }
+
+        const type =
+          parsed !== null && typeof parsed === 'object' && 'type' in parsed
+            ? (parsed as { type?: unknown }).type
+            : undefined;
+
+        if (type === 'status.request') {
+          this.sendTo(ws, { type: 'status.update', payload: this.currentStatus });
+        } else if (type === 'ping') {
+          this.sendTo(ws, { type: 'pong', timestamp: new Date().toISOString() });
+        } else if (type === 'simulation.trigger' && this.config.simulation.enabled) {
+          const now = Date.now();
+          const last = this.lastSimulationTrigger.get(ws) ?? 0;
+          if (now - last < MIN_SIMULATION_TRIGGER_MS) return;
+          this.lastSimulationTrigger.set(ws, now);
+          this.onTriggerSimulation?.();
+        } else {
+          this.logger.warn('Tipo de mensaje WebSocket no reconocido', { type: String(type) });
         }
       });
 
@@ -157,12 +197,27 @@ export class LocalWsServer {
         const addr = this.httpServer.address();
         const boundPort = typeof addr === 'object' && addr ? addr.port : this.config.ws.port;
         this.logger.info(`Servidor WebSocket escuchando en ws://${this.config.ws.host}:${boundPort}`);
+        this.heartbeatTimer = setInterval(() => {
+          for (const client of this.clients) {
+            if (!this.alive.has(client)) {
+              this.logger.warn('Cliente WebSocket sin respuesta al heartbeat; cerrando');
+              client.terminate();
+              continue;
+            }
+            this.alive.delete(client);
+            client.ping();
+          }
+        }, HEARTBEAT_INTERVAL_MS);
         resolve(boundPort);
       });
     });
   }
 
   public async stop(): Promise<void> {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
     for (const client of this.clients) {
       client.close(1001, 'Service shutting down');
     }
@@ -208,15 +263,23 @@ export class LocalWsServer {
   private broadcast(message: ServerOutboundMessage): void {
     const json = JSON.stringify(message);
     for (const client of this.clients) {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(json);
-      }
+      this.safeSend(client, json);
     }
   }
 
   private sendTo(ws: WebSocket, message: ServerOutboundMessage): void {
-    if (ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(message));
+    this.safeSend(ws, JSON.stringify(message));
+  }
+
+  private safeSend(ws: WebSocket, payload: string): void {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(payload);
+    } catch (err) {
+      this.logger.warn('Error enviando mensaje WebSocket; cerrando cliente', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      ws.terminate();
     }
   }
 }

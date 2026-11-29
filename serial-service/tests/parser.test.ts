@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { TorqueFrameParser } from '../src/parser';
 
-const CAPTURE_PATH = path.resolve(__dirname, '../../Documents/captura_serial_01.bin');
+const CAPTURE_PATH = path.resolve(__dirname, '../fixtures/captura_serial_01.bin');
 
 describe('TorqueFrameParser', () => {
   it('parsea una trama completa real (2590)', () => {
@@ -129,5 +129,32 @@ describe('TorqueFrameParser', () => {
     expect(res.frames[0].rawValue).toBe('2590');
     expect(res.frames[1].rawValue).toBe('2590');
     expect(res.frames[0].frameId).not.toBe(res.frames[1].frameId);
+  });
+
+  it('conserva la última trama válida tras un desbordamiento del buffer', () => {
+    const parser = new TorqueFrameParser();
+    const frame = Buffer.from('02914220323539300d', 'hex');
+    const overflow = Buffer.concat([Buffer.alloc(5000, 0xff), frame]);
+
+    const res = parser.push(overflow);
+
+    expect(res.frames.map((f) => f.rawValue)).toEqual(['2590']);
+    expect(res.invalidFrames.some((f) => f.reason === 'buffer_overflow_discarded')).toBe(true);
+    expect(parser.getStats().dropped_bytes).toBeGreaterThan(0);
+    expect(parser.getPendingBytesCount()).toBe(0);
+  });
+
+  it('rechaza tramas con un valor desproporcionadamente largo', () => {
+    const parser = new TorqueFrameParser();
+    const longFrame = Buffer.concat([
+      Buffer.from([0x02, 0x91, 0x42, 0x20]),
+      Buffer.from('1'.repeat(100), 'ascii'),
+      Buffer.from([0x0d]),
+    ]);
+
+    const res = parser.push(longFrame);
+
+    expect(res.frames).toHaveLength(0);
+    expect(res.invalidFrames[0].reason).toBe('frame_too_long');
   });
 });

@@ -8,7 +8,7 @@ import { TorqueFrameParser } from '../src/parser';
 import { normalizeMeasurement } from '../src/normalizer';
 import { SerialCaptureSimulator } from '../src/simulator';
 
-const CAPTURE_PATH = path.resolve(__dirname, '../../Documents/captura_serial_01.bin');
+const CAPTURE_PATH = path.resolve(__dirname, '../fixtures/captura_serial_01.bin');
 
 describe('Integración WebSocket + Seguridad + Simulador', () => {
   let wsServer: LocalWsServer | null = null;
@@ -29,6 +29,9 @@ describe('Integración WebSocket + Seguridad + Simulador', () => {
       WS_PORT: '18765',
       ALLOWED_ORIGINS: 'http://localhost:3000',
       WS_AUTH_TOKEN: 'test-token-seguro-123456',
+      SCALE_FACTOR: '0.1',
+      SCALE_FACTOR_VALIDATION_ID: 'VALID-TEST-2026-11-29',
+      SCALE_FACTOR_PROVISIONAL: 'false',
       SIMULATION_MODE: 'true',
       SIMULATION_CAPTURE_PATH: CAPTURE_PATH,
       LOG_TO_FILE: 'false',
@@ -103,6 +106,8 @@ describe('Integración WebSocket + Seguridad + Simulador', () => {
           for (const frame of frames) {
             const normalized = normalizeMeasurement(frame, {
               scaleFactor: config.metrology.scaleFactor,
+              scaleFactorValidationId: config.metrology.scaleFactorValidationId,
+              scaleFactorProvisional: config.metrology.scaleFactorProvisional,
               unit: config.metrology.unit,
               deviceId: config.metrology.deviceId,
               source: 'simulator',
@@ -132,8 +137,8 @@ describe('Integración WebSocket + Seguridad + Simulador', () => {
             deviceConnectedSeen = true;
             // Disparar las 3 tramas de la captura
             ws.send(JSON.stringify({ type: 'simulation.trigger' }));
-            setTimeout(() => ws.send(JSON.stringify({ type: 'simulation.trigger' })), 60);
-            setTimeout(() => ws.send(JSON.stringify({ type: 'simulation.trigger' })), 120);
+            setTimeout(() => ws.send(JSON.stringify({ type: 'simulation.trigger' })), 160);
+            setTimeout(() => ws.send(JSON.stringify({ type: 'simulation.trigger' })), 320);
           }
         } else if (msg.type === 'measurement.received') {
           receivedValues.push(msg.payload.measured_value);

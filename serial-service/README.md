@@ -4,6 +4,8 @@ Servicio local en Node.js + TypeScript para capturar tramas del comprobador de t
 
 > **Advertencia metrológica sobre `SCALE_FACTOR=0.1`:**
 > El factor `0.1` (`valor_real = valor_recibido × 0.1`) está respaldado por 3 mediciones observadas en laboratorio (`2590 → 259.0 N·m`, `2609 → 260.9 N·m`, `2652 → 265.2 N·m`). No debe asumirse como universal para todos los rangos o unidades del comprobador sin validación adicional. Por seguridad metrológica, solo es configurable en el archivo `.env` de este servicio y no desde la interfaz web.
+>
+> El servicio **no inicia** sin `SCALE_FACTOR` (explícito) ni `SCALE_FACTOR_VALIDATION_ID`, que debe identificar la validación documentada del coeficiente. Si el factor sigue siendo provisional (`SCALE_FACTOR_PROVISIONAL=true` o un id que empiece con `PROVISIONAL-`), el frontend exige la confirmación explícita «Aceptar factor provisional» antes de registrar cada sesión.
 
 ---
 
@@ -21,7 +23,7 @@ Servicio local en Node.js + TypeScript para capturar tramas del comprobador de t
 
 ## 2. Instalación de dependencias y compilación
 
-Desde la carpeta `NDT_SerialService`:
+Desde la carpeta `NDT_Frontend/serial-service`:
 
 ```bash
 npm install
@@ -66,6 +68,8 @@ SERIAL_FLOW_CONTROL=none
 SERIAL_TERMINATOR_HEX=0D
 
 SCALE_FACTOR=0.1
+SCALE_FACTOR_VALIDATION_ID=PROVISIONAL-3-SAMPLES-2026-11-28
+SCALE_FACTOR_PROVISIONAL=true
 MEASUREMENT_UNIT=N·m
 DEVICE_ID=torque_comparator
 
@@ -74,8 +78,9 @@ ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 WS_AUTH_TOKEN=reemplazar-por-token-seguro-de-al-menos-16-caracteres
 
 SIMULATION_MODE=false
-SIMULATION_CAPTURE_PATH=../Documents/captura_serial_01.bin
 ```
+
+> `MEASUREMENT_UNIT` debe ser una de `N·m`, `kN·m`, `kgf·cm`, `lbf·ft`, `lbf·in` (se aceptan variantes como `N.m`). La captura de simulación vive en `serial-service/fixtures/captura_serial_01.bin`; si se define `SIMULATION_CAPTURE_PATH`, puede ser absoluta o relativa al directorio desde el que se ejecuta el servicio, y se valida al arrancar.
 
 ### Configuración del Frontend (`NDT_Frontend/.env.local`)
 

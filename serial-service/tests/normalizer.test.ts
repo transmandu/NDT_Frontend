@@ -16,6 +16,8 @@ describe('normalizeMeasurement', () => {
   it('convierte los 3 valores reales observados con factor 0.1 conservando precisión exacta', () => {
     const opts = {
       scaleFactor: 0.1,
+      scaleFactorValidationId: 'VALID-LAB-2026-11-29',
+      scaleFactorProvisional: false,
       unit: 'N·m',
       deviceId: 'torque_comparator',
       source: 'simulator' as const,
@@ -33,11 +35,15 @@ describe('normalizeMeasurement', () => {
     expect(m2.scale_factor).toBe(0.1);
     expect(m2.unit).toBe('N·m');
     expect(m2.reading_id).toBe('test-frame-id');
+    expect(m2.scale_factor_validation_id).toBe('VALID-LAB-2026-11-29');
+    expect(m2.scale_factor_provisional).toBe(false);
   });
 
   it('soporta factores de escala configurables distintos', () => {
     const m = normalizeMeasurement(makeFrame('1234'), {
       scaleFactor: 0.01,
+      scaleFactorValidationId: 'VALID-LAB-2026-11-29',
+      scaleFactorProvisional: true,
       unit: 'N·m',
       deviceId: 'torque_comparator',
       source: 'serial_port',
@@ -50,6 +56,8 @@ describe('normalizeMeasurement', () => {
     expect(() =>
       normalizeMeasurement(makeFrame('2590'), {
         scaleFactor: 0,
+        scaleFactorValidationId: 'VALID-LAB-2026-11-29',
+        scaleFactorProvisional: false,
         unit: 'N·m',
         deviceId: 'torque_comparator',
         source: 'serial_port',
