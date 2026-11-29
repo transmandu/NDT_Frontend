@@ -2,10 +2,10 @@
 
 Servicio local en Node.js + TypeScript para capturar tramas del comprobador de torque vía puerto serial USB (`9600 8N1`) y enviarlas en tiempo real al frontend de **Orinoco Quality & Control (LIMS NDT)** mediante un servidor WebSocket autenticado en `127.0.0.1`.
 
-> **Advertencia metrológica sobre `SCALE_FACTOR=0.1`:**
-> El factor `0.1` (`valor_real = valor_recibido × 0.1`) está respaldado por 3 mediciones observadas en laboratorio (`2590 → 259.0 N·m`, `2609 → 260.9 N·m`, `2652 → 265.2 N·m`). No debe asumirse como universal para todos los rangos o unidades del comprobador sin validación adicional. Por seguridad metrológica, solo es configurable en el archivo `.env` de este servicio y no desde la interfaz web.
+> **Documentación metrológica sobre `SCALE_FACTOR=0.1`:**
+> El factor `0.1` (`valor_medido = valor_recibido × 0.1`) decodifica el campo serial entero a la indicación del comprobador. Está documentado en [`docs/scale-factor-validation.md`](docs/scale-factor-validation.md) con tres observaciones directas (`2590 → 259.0 N·m`, `2609 → 260.9 N·m`, `2652 → 265.2 N·m`) y el hash de la captura de origen. Ese acta cubre **la conversión de formato**, no la calibración del instrumento: para certificar se requiere además el informe de calibración vigente del comparador. El factor solo se configura en el `.env` del servicio, nunca desde la interfaz web.
 >
-> El servicio **no inicia** sin `SCALE_FACTOR` (explícito) ni `SCALE_FACTOR_VALIDATION_ID`, que debe identificar la validación documentada del coeficiente. Si el factor sigue siendo provisional (`SCALE_FACTOR_PROVISIONAL=true` o un id que empiece con `PROVISIONAL-`), el frontend exige la confirmación explícita «Aceptar factor provisional» antes de registrar cada sesión.
+> El servicio **no inicia** sin `SCALE_FACTOR` (explícito) ni `SCALE_FACTOR_VALIDATION_ID`, que debe identificar el acta documentada. Si el factor sigue siendo provisional (`SCALE_FACTOR_PROVISIONAL=true` o un id que empiece con `PROVISIONAL-`), el frontend exige la confirmación explícita «Aceptar factor provisional» antes de registrar cada sesión.
 
 ---
 
@@ -56,7 +56,7 @@ Esto compila el código TypeScript (`src/`) hacia `dist/`.
 
 ## 5. Configuración del entorno (`.env`)
 
-Copiar `.env.example` a `.env` y ajustar:
+En Windows, el script de despliegue (sección 11) genera el `.env` automáticamente. Para configurarlo a mano, copiar `.env.example` a `.env` y ajustar:
 
 ```env
 SERIAL_PORT=COM3
@@ -68,30 +68,27 @@ SERIAL_FLOW_CONTROL=none
 SERIAL_TERMINATOR_HEX=0D
 
 SCALE_FACTOR=0.1
-SCALE_FACTOR_VALIDATION_ID=PROVISIONAL-3-SAMPLES-2026-11-28
-SCALE_FACTOR_PROVISIONAL=true
+SCALE_FACTOR_VALIDATION_ID=VAL-FACTOR-2026-11-29-01
+SCALE_FACTOR_PROVISIONAL=false
 MEASUREMENT_UNIT=N·m
 DEVICE_ID=torque_comparator
 
 WS_PORT=8765
-ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+ALLOWED_ORIGINS=https://tu-dominio.com,http://localhost:3000
 WS_AUTH_TOKEN=reemplazar-por-token-seguro-de-al-menos-16-caracteres
 
 SIMULATION_MODE=false
 ```
 
+El ID `VAL-FACTOR-2026-11-29-01` corresponde al acta [`docs/scale-factor-validation.md`](docs/scale-factor-validation.md). No debe reutilizarse para una combinación distinta de factor, unidad o dispositivo: en ese caso se emite un ID nuevo y el factor vuelve a ser provisional hasta documentarse.
+
 > `MEASUREMENT_UNIT` debe ser una de `N·m`, `kN·m`, `kgf·cm`, `lbf·ft`, `lbf·in` (se aceptan variantes como `N.m`). La captura de simulación vive en `serial-service/fixtures/captura_serial_01.bin`; si se define `SIMULATION_CAPTURE_PATH`, puede ser absoluta o relativa al directorio desde el que se ejecuta el servicio, y se valida al arrancar.
 
-### Configuración del Frontend (`NDT_Frontend/.env.local`)
+### Autorización del navegador (sin tocar el build)
 
-Para que el navegador autorice automáticamente la conexión con el servicio local, añadir en `NDT_Frontend/.env.local` (o ingresar el token en el panel de calibración):
+El frontend **no usa** `NEXT_PUBLIC_SERIAL_WS_URL` ni `NEXT_PUBLIC_SERIAL_WS_TOKEN`. La URL del puente es fija (`ws://127.0.0.1:8765`) y el token se ingresa una vez en el panel **Puente Serial → Autorizar** de una calibración de torque; queda guardado en `localStorage` de ese navegador. Rotar el token no requiere rebuild de Vercel: se cambia `WS_AUTH_TOKEN` en el `.env` local y se pega el nuevo valor en el panel.
 
-```env
-NEXT_PUBLIC_SERIAL_WS_URL=ws://127.0.0.1:8765
-NEXT_PUBLIC_SERIAL_WS_TOKEN=reemplazar-por-token-seguro-de-al-menos-16-caracteres
-```
-
-> El token debe coincidir exactamente con `WS_AUTH_TOKEN`.
+`ALLOWED_ORIGINS` debe contener el **origen exacto** del frontend desplegado (scheme + host + puerto), por ejemplo `https://tu-dominio.com`. El handshake del navegador envía ese `Origin`; si no coincide, el servicio responde `403`. No hay comodines: agregá también el dominio de Vercel que uses en producción. `ws://127.0.0.1` se considera origen potencialmente confiable, así que no hay bloqueo mixed-content desde una página HTTPS.
 
 ---
 
@@ -121,7 +118,7 @@ npm run sim
 3. En Orinoco, ir a **Calibración → Nueva Calibración**, seleccionar un torquímetro y su patrón, e iniciar la sesión borrador.
 4. En el **Paso 2**, aparecerá el panel **Puente Serial — Comprobador de Torque** mostrando el estado real (`Comprobador conectado · Esperando lecturas`).
 5. Seleccionar explícitamente el **punto de calibración activo** (ej. `P1`, `P2`, etc.).
-6. Si el factor es provisional, marcar **«Aceptar factor provisional»** en el panel. Para sobrescribir una celda ya cargada, marcar **«Reemplazar lectura en celda ocupada»**.
+6. Con la configuración documentada del acta no hace falta marcar **«Aceptar factor provisional»**. Si el factor está marcado como provisional, el panel lo exige. Para sobrescribir una celda ya cargada, marcar **«Reemplazar lectura en celda ocupada»**.
 7. Realizar la medición física y pulsar **«Imprimir»** en el comprobador.
 8. La lectura aparecerá en la tabla de repeticiones del punto activo y se guardará automáticamente mediante el flujo existente (`raw_payload`). Las lecturas rechazadas (unidad desconocida, fuera de rango, valor improbable frente al nominal o celda ocupada) quedan registradas como `status: rejected` con su motivo en `serial_traceability`.
 
@@ -170,34 +167,44 @@ Incluye:
 | `File not found` / puerto no existe | Cable desconectado o Windows reasignó el número COM | Revisar Administrador de dispositivos y actualizar `SERIAL_PORT` en `.env` |
 | `MEASUREMENT_UNIT no soportado` o `SCALE_FACTOR_VALIDATION_ID es obligatorio` | Configuración incompleta o unidad fuera del catálogo | Ajustar `.env` según la sección 5; el servicio no emite lecturas hasta que sea válida |
 | Lectura descartada por factor provisional / celda ocupada | Confirmaciones del operador desactivadas | Marcar las casillas correspondientes en el panel del paso 2 |
-| WebSocket rechazado (`403`) | El frontend corre en una URL no listada en `ALLOWED_ORIGINS` | Añadir el origen exacto (ej. `http://localhost:3000`) en `.env` |
-| WebSocket rechazado (`401`) | `WS_AUTH_TOKEN` no coincide con el token usado en el navegador | Verificar `WS_AUTH_TOKEN` y `NEXT_PUBLIC_SERIAL_WS_TOKEN` |
+| WebSocket rechazado (`403`) | El frontend corre en un origen no listado en `ALLOWED_ORIGINS` | Añadir el origen exacto (ej. `https://tu-dominio.com`) en `.env` y re-registrar/reiniciar el servicio |
+| WebSocket rechazado (`401`) | El token guardado en el navegador no coincide con `WS_AUTH_TOKEN` | En el panel usar «Cambiar token local» y pegar el valor actual; con `-ShowToken` el script lo muestra |
 | Lectura no entra en la tabla | No se seleccionó el punto activo en el panel | Seleccionar `P1..P5` antes de pulsar «Imprimir» |
 | La tarea `NdtSerialService` no arranca | Falta `dist/index.js`, `.env`, o no hay sesión iniciada | Ver `Get-ScheduledTaskInfo -TaskName NdtSerialService` y `logs/`; reconstruir con `npm run build` y volver a registrar con `-Force` |
 
 ---
 
-## 11. Despliegue en Windows e inicio automático (requerido en producción)
+## 11. Despliegue en Windows (un comando)
 
-El puente es un proceso Node local: si no está corriendo, el panel queda en «Servicio desconectado». En la PC de laboratorio se registra como **tarea de Windows** con `scripts/register-serial-task.ps1`.
-
-1. Instalar Node 20+ y copiar esta carpeta con `node_modules`, `dist`, `.env` y `fixtures/`.
-2. Preparar el servicio: `npm ci`, `npm run build`, y copiar `.env.example` a `.env` completando `WS_AUTH_TOKEN`, `SCALE_FACTOR` y `SCALE_FACTOR_VALIDATION_ID`.
-3. Desde PowerShell, en la raíz de `serial-service`:
+En la PC de laboratorio, con Node 20+ instalado y esta carpeta copiada, abrir PowerShell en la raíz de `serial-service` y ejecutar:
 
 ```powershell
-.\scripts\register-serial-task.ps1
+.\scripts\deploy-windows.ps1
 ```
 
-Si `node.exe` no está en el `PATH`: `.\scripts\register-serial-task.ps1 -NodePath 'C:\Program Files\nodejs\node.exe'`. Si el puerto COM exige elevación, agregar `-RunLevel Highest`.
+El script hace todo el camino crítico: crea `.env` desde `.env.example` (generando un `WS_AUTH_TOKEN` aleatorio si no existe y mostrándolo por pantalla), valida el factor y el token, ejecuta `npm ci`, `npm run build` y `npm test`, y registra la tarea `NdtSerialService`. Es **idempotente**: si `.env` ya existe, lo conserva sin preguntar. Si la política de ejecución de PowerShell bloquea el script, invocarlo con `powershell -ExecutionPolicy Bypass -File .\scripts\deploy-windows.ps1`.
 
-El script crea la tarea `NdtSerialService` con disparador **al iniciar sesión del usuario actual**, directorio de trabajo en la raíz de `serial-service` (imprescindible para cargar `.env` y `fixtures/`), sin límite de ejecución, 3 reintentos y `IgnoreNew` para no abrir dos instancias. **No guarda contraseñas**: requiere auto-login en la PC o que alguien inicie sesión. Si necesitara arrancar antes del login, se requiere un servicio de Windows (NSSM), no esta tarea.
-
-Verificación y mantenimiento:
+Verificación:
 
 ```powershell
-Start-ScheduledTask -TaskName NdtSerialService
-Get-ScheduledTaskInfo -TaskName NdtSerialService   # LastTaskResult debe ser 0
+Get-ScheduledTaskInfo -TaskName NdtSerialService   # LastTaskResult: 0 o 267009 (en ejecución)
+Get-Content .\logs\serial-service-$(Get-Date -Format yyyy-MM-dd).log -Tail 20
 ```
 
-Después abrí el frontend y confirmá que el panel serial muestre el puerto y el factor configurado; los errores de arranque quedan en `logs/`. Para actualizar la tarea volvé a ejecutar el script con `-Force`; para eliminarla, `.\scripts\register-serial-task.ps1 -Unregister`.
+Después abrir el frontend en la PC, pegar el `WS_AUTH_TOKEN` en el panel **Puente Serial → Autorizar** (se guarda en ese navegador) y confirmar que muestre el puerto y el factor configurado. Verificar además que `ALLOWED_ORIGINS` incluya el origen exacto de Vercel (`https://tu-dominio.com`); si falta, la conexión se rechaza con `403`.
+
+### Cambiar la configuración
+
+```powershell
+.\scripts\deploy-windows.ps1 -Reconfigure -SerialPort COM4 -ScaleFactor 0.1 -ScaleFactorValidationId VAL-FACTOR-2026-11-29-01 -Provisional:$false
+```
+
+Los valores no pasados por parámetro se preguntan (o se toman del `.env` actual con `-NonInteractive`); el token solo se cambia con `-WsAuthToken` y `-ShowToken` lo muestra para pegarlo en el panel. **Ningún cambio del servicio requiere rebuild del frontend**: ni el token, ni el puerto COM, ni el factor, ni el origen permitido (este último se ajusta en el `.env` local y se reinicia el servicio).
+
+Otras opciones: `-NodePath 'C:\Program Files\nodejs\node.exe'`, `-RunLevel Highest`, `-SkipInstall`, `-SkipTests`, `-SkipTask`. Para desinstalar la tarea: `.\scripts\register-serial-task.ps1 -Unregister`.
+
+### Restricciones que no se simplifican
+
+- La tarea dispara **al iniciar sesión del usuario actual**, sin guardar contraseñas: hace falta auto-login. Para arrancar antes del login se necesita NSSM.
+- El WS escucha en `ws://127.0.0.1:8765`. Ese host loopback se considera potencialmente confiable, así que funciona desde una página HTTPS de Vercel sin proxy `wss`; lo que sí es obligatorio es listar el origen exacto en `ALLOWED_ORIGINS`.
+- El gate metrológico sigue siendo obligatorio: `SCALE_FACTOR_VALIDATION_ID` real y `SCALE_FACTOR_PROVISIONAL=false` antes de certificar. La configuración de fábrica apunta al acta `VAL-FACTOR-2026-11-29-01`; cualquier cambio de factor, unidad o dispositivo requiere un ID nuevo y el flag en `true` hasta documentarlo. El script avisa si queda provisional, pero no lo fuerza.

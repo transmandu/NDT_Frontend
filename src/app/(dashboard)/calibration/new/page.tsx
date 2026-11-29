@@ -2914,7 +2914,6 @@ export default function NewCalibrationPage() {
                   lastMeasurement={serialBridge.lastMeasurement}
                   lastError={serialBridge.lastError}
                   hasToken={serialBridge.hasToken}
-                  isEnvToken={serialBridge.isEnvToken}
                   setToken={serialBridge.setToken}
                   manualDisconnect={serialBridge.manualDisconnect}
                   disconnect={serialBridge.disconnect}
