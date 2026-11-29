@@ -18,14 +18,15 @@ async function main(): Promise<void> {
     port: config.serial.port,
     baudRate: config.serial.baudRate,
     scaleFactor: config.metrology.scaleFactor,
+    scaleFactorValidationId: config.metrology.scaleFactorValidationId,
     unit: config.metrology.unit,
     wsEndpoint: `ws://${config.ws.host}:${config.ws.port}`,
     simulationMode: config.simulation.enabled,
   });
 
-  if (config.metrology.scaleFactor === 0.1) {
+  if (config.metrology.scaleFactorProvisional) {
     logger.warn(
-      'AVISO METROLÓGICO: SCALE_FACTOR=0.1 es provisional (basado en 3 mediciones observadas). Validar en laboratorio para todos los rangos.'
+      `AVISO METROLÓGICO: factor ${config.metrology.scaleFactor} marcado como PROVISIONAL (${config.metrology.scaleFactorValidationId}). El frontend exigirá confirmación del operador antes de registrar lecturas.`
     );
   }
 
@@ -55,9 +56,15 @@ async function main(): Promise<void> {
       );
     }
 
+    if (invalidFrames.length > 0) {
+      wsServer.updateStatus(parser.getStats());
+    }
+
     for (const frame of frames) {
       const normalized = normalizeMeasurement(frame, {
         scaleFactor: config.metrology.scaleFactor,
+        scaleFactorValidationId: config.metrology.scaleFactorValidationId,
+        scaleFactorProvisional: config.metrology.scaleFactorProvisional,
         unit: config.metrology.unit,
         deviceId: config.metrology.deviceId,
         source,

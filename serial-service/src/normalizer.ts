@@ -8,6 +8,8 @@ export interface NormalizedMeasurement {
   measured_value: number;
   unit: string;
   scale_factor: number;
+  scale_factor_validation_id: string;
+  scale_factor_provisional: boolean;
   frame_hex: string;
   source: 'serial_port' | 'simulator';
   timestamp: string;
@@ -15,6 +17,8 @@ export interface NormalizedMeasurement {
 
 export interface NormalizationOptions {
   scaleFactor: number;
+  scaleFactorValidationId: string;
+  scaleFactorProvisional: boolean;
   unit: string;
   deviceId: string;
   source: 'serial_port' | 'simulator';
@@ -48,6 +52,8 @@ export function normalizeMeasurement(
     measured_value: measuredValue,
     unit: options.unit,
     scale_factor: options.scaleFactor,
+    scale_factor_validation_id: options.scaleFactorValidationId,
+    scale_factor_provisional: options.scaleFactorProvisional,
     frame_hex: frame.rawHex,
     source: options.source,
     timestamp: frame.receivedAt,

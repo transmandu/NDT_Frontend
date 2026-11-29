@@ -1,9 +1,40 @@
 import dotenv from 'dotenv';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { LogLevel } from './logger';
 
 export type SerialParity = 'none' | 'even' | 'odd' | 'mark' | 'space';
 export type SerialFlowControl = 'none' | 'rtscts' | 'xonxoff';
+
+/** Unidades de torque admitidas. Espejo de `src/lib/torqueUnits.ts` del frontend. */
+export const SUPPORTED_TORQUE_UNITS = [
+  'N·m',
+  'kN·m',
+  'kgf·cm',
+  'lbf·ft',
+  'lbf·in',
+] as const;
+
+/** Acepta variantes de escritura y devuelve la etiqueta canónica del catálogo. */
+export function canonicalTorqueUnit(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const key = raw.trim().toLowerCase().replace(/[\s.·⋅×]/g, '');
+  switch (key) {
+    case 'nm':
+      return 'N·m';
+    case 'knm':
+      return 'kN·m';
+    case 'kgfcm':
+    case 'kgcm':
+      return 'kgf·cm';
+    case 'lbfft':
+      return 'lbf·ft';
+    case 'lbfin':
+      return 'lbf·in';
+    default:
+      return null;
+  }
+}
 
 export interface ServiceConfig {
   serial: {
@@ -17,6 +48,8 @@ export interface ServiceConfig {
   };
   metrology: {
     scaleFactor: number;
+    scaleFactorValidationId: string;
+    scaleFactorProvisional: boolean;
     unit: string;
     deviceId: string;
   };
@@ -46,7 +79,15 @@ function parsePositiveNumber(raw: string | undefined, fallback: number, name: st
   return val;
 }
 
-export function loadConfig(envOverrides?: Record<string, string | undefined>, cliArgs: string[] = process.argv.slice(2)): ServiceConfig {
+function parseBoolean(raw: string | undefined, fallback: boolean): boolean {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  return raw.trim().toLowerCase() === 'true';
+}
+
+export function loadConfig(
+  envOverrides?: Record<string, string | undefined>,
+  cliArgs: string[] = process.argv.slice(2)
+): ServiceConfig {
   dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
   const env = { ...process.env, ...envOverrides };
@@ -83,10 +124,36 @@ export function loadConfig(envOverrides?: Record<string, string | undefined>, cl
   if (!Number.isInteger(terminatorByte) || terminatorByte < 0 || terminatorByte > 255) {
     throw new Error(`SERIAL_TERMINATOR_HEX inválido: "${terminatorHex}". Debe ser un byte hexadecimal (ej. 0D).`);
   }
+  if (terminatorByte === 0x02) {
+    throw new Error('SERIAL_TERMINATOR_HEX no puede ser 0x02: colisiona con el byte de inicio de trama.');
+  }
 
+  // El coeficiente nunca se asume por defecto: debe declararse explícitamente
+  // y estar asociado a una validación documentada (ver más abajo).
+  if (env.SCALE_FACTOR === undefined || env.SCALE_FACTOR.trim() === '') {
+    throw new Error('SCALE_FACTOR es obligatorio. Declare el coeficiente validado en el archivo .env.');
+  }
   const scaleFactor = parsePositiveNumber(env.SCALE_FACTOR, 0.1, 'SCALE_FACTOR');
-  const unit = (env.MEASUREMENT_UNIT ?? 'N·m').trim() || 'N·m';
+  const unitRaw = env.MEASUREMENT_UNIT ?? 'N·m';
+  const unit = canonicalTorqueUnit(unitRaw);
+  if (!unit) {
+    throw new Error(
+      `MEASUREMENT_UNIT no soportado: "${unitRaw}". Unidades permitidas: ${SUPPORTED_TORQUE_UNITS.join(', ')}.`
+    );
+  }
   const deviceId = (env.DEVICE_ID ?? 'torque_comparator').trim() || 'torque_comparator';
+
+  // El factor de escala es una constante metrológica: debe estar asociada a una
+  // validación documentada. Sin ese identificador el servicio no emite lecturas.
+  const scaleFactorValidationId = (env.SCALE_FACTOR_VALIDATION_ID ?? '').trim();
+  if (scaleFactorValidationId.length < 6) {
+    throw new Error(
+      'SCALE_FACTOR_VALIDATION_ID es obligatorio (mínimo 6 caracteres) e identifica la validación documentada del factor de escala.'
+    );
+  }
+  const scaleFactorProvisional =
+    parseBoolean(env.SCALE_FACTOR_PROVISIONAL, true) ||
+    /^provisional/i.test(scaleFactorValidationId);
 
   const wsPort = parsePositiveNumber(env.WS_PORT, 8765, 'WS_PORT');
   const allowedOriginsRaw = env.ALLOWED_ORIGINS ?? 'http://localhost:3000,http://127.0.0.1:3000';
@@ -107,8 +174,17 @@ export function loadConfig(envOverrides?: Record<string, string | undefined>, cl
   }
 
   const simFlag = cliArgs.includes('--simulate');
-  const simulationEnabled = simFlag || (env.SIMULATION_MODE ?? 'false').toLowerCase() === 'true';
-  const capturePath = path.resolve(process.cwd(), env.SIMULATION_CAPTURE_PATH ?? '../Documents/captura_serial_01.bin');
+  const simulationEnabled = simFlag || parseBoolean(env.SIMULATION_MODE, false);
+
+  // El fixture vive dentro del paquete: __dirname es `src/` con tsx y `dist/`
+  // compilado, así que `../fixtures` resuelve igual en ambos casos.
+  const defaultCapturePath = path.resolve(__dirname, '..', 'fixtures', 'captura_serial_01.bin');
+  const capturePath = path.resolve(process.cwd(), env.SIMULATION_CAPTURE_PATH ?? defaultCapturePath);
+  if (!fs.existsSync(capturePath)) {
+    throw new Error(
+      `Archivo de captura de simulación no encontrado: ${capturePath}. Ajuste SIMULATION_CAPTURE_PATH (ruta absoluta o relativa al directorio de trabajo).`
+    );
+  }
   const intervalMs = parsePositiveNumber(env.SIMULATION_INTERVAL_MS, 3000, 'SIMULATION_INTERVAL_MS');
 
   const logLevel = ((env.LOG_LEVEL ?? 'info').toLowerCase()) as LogLevel;
@@ -125,6 +201,8 @@ export function loadConfig(envOverrides?: Record<string, string | undefined>, cl
     },
     metrology: {
       scaleFactor,
+      scaleFactorValidationId,
+      scaleFactorProvisional,
       unit,
       deviceId,
     },
@@ -141,7 +219,7 @@ export function loadConfig(envOverrides?: Record<string, string | undefined>, cl
     },
     logging: {
       level: ['debug', 'info', 'warn', 'error'].includes(logLevel) ? logLevel : 'info',
-      toFile: (env.LOG_TO_FILE ?? 'true').toLowerCase() === 'true',
+      toFile: parseBoolean(env.LOG_TO_FILE, true),
       dir: env.LOG_DIR ?? './logs',
     },
   };
