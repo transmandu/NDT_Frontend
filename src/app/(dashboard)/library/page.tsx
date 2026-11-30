@@ -235,7 +235,7 @@ export default function LibraryPage() {
           <div className="flex items-center gap-2 min-w-0">
             {fileIcon(row.original.file_type)}
             <div className="min-w-0">
-              <p className="font-medium text-sm truncate" style={{ color: "var(--text-main)" }}>{row.original.title}</p>
+              <p className="font-medium text-[15px] truncate" style={{ color: "var(--text-main)" }}>{row.original.title}</p>
               <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
                 {row.original.document_code && (
                   <span className="font-mono font-semibold mr-1.5" style={{ color: C.accent }}>{row.original.document_code}</span>

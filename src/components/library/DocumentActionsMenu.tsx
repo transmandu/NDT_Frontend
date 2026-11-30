@@ -85,7 +85,7 @@ export function DocumentActionsMenu({
   ) => (
     <button
       onClick={() => { setOpen(false); action(); }}
-      className="px-3 py-2 text-xs flex items-center gap-2 hover-bg transition-colors w-full text-left"
+      className="px-3 py-2 text-sm flex items-center gap-2 hover-bg transition-colors w-full text-left cursor-pointer"
       style={{ color: color ?? "var(--text-main)", borderTop: borderTop ? "1px solid var(--border-color)" : undefined }}
     >
       {icon} {label}
@@ -94,7 +94,7 @@ export function DocumentActionsMenu({
 
   return (
     <>
-      <button ref={btnRef} onClick={() => setOpen((v) => !v)} className="p-1.5 rounded hover-bg transition-colors" style={{ color: "var(--text-muted)" }}>
+      <button ref={btnRef} onClick={() => setOpen((v) => !v)} className="p-1.5 rounded hover-bg transition-colors cursor-pointer" style={{ color: "var(--text-muted)" }}>
         <MoreHorizontal size={15} />
       </button>
       {typeof window !== "undefined" &&
@@ -110,12 +110,12 @@ export function DocumentActionsMenu({
                 className="fixed w-52 rounded-md shadow-xl z-100 overflow-hidden flex flex-col py-1"
                 style={{ top: pos.top, left: pos.left, backgroundColor: "var(--bg-panel)", border: "1px solid var(--border-color)" }}
               >
-                {item("Ver", <Eye size={13} />, onView)}
-                {item("Descargar", <Download size={13} />, onDownload)}
-                {canShare && item("Compartir", <Share2 size={13} />, onShare)}
-                {item("Historial de versiones", <History size={13} />, onHistory)}
-                {item("Subir nueva versión", <UploadCloud size={13} />, onUploadVersion)}
-                {canSetVisibility && item("Permisos", <ShieldCheck size={13} />, onPermissions, C.accent, true)}
+                {item("Ver", <Eye size={16} />, onView)}
+                {item("Descargar", <Download size={16} />, onDownload)}
+                {canShare && item("Compartir", <Share2 size={16} />, onShare)}
+                {item("Historial de versiones", <History size={16} />, onHistory)}
+                {item("Subir nueva versión", <UploadCloud size={16} />, onUploadVersion)}
+                {canSetVisibility && item("Permisos", <ShieldCheck size={16} />, onPermissions, C.accent, true)}
                 {canDeleteDocument && item("Eliminar", <Trash2 size={13} />, onDelete, C.danger, true)}
               </motion.div>
             )}

@@ -5,6 +5,7 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, X } from "lucide-react";
 import type { GridSchema, GridColumn } from "@/types/calibration";
+import { parseReadings } from "@/lib/gridReadings";
 
 export type GridData = Record<number, Record<string, string>>;
 
@@ -33,12 +34,8 @@ interface DynamicGridProps {
 const ORANGE = "#FFA526";
 
 /* ─── Helpers ───────────────────────────────────────────── */
-function parseArr(raw: string): string[] {
-  if (!raw) return [];
-  return raw.split(",").map((v) => v.trim());
-}
 function numericVals(raw: string): number[] {
-  return parseArr(raw)
+  return parseReadings(raw)
     .map((v) => parseFloat(v))
     .filter((n) => !isNaN(n));
 }
@@ -243,18 +240,21 @@ function TransposedMatrix({
     onChange,
     grid.id,
   ]);
-  // Sync repCount
+  // Sync repCount: el valor guardado puede venir con menos posiciones que
+  // el mínimo configurado (p. ej. prefill de nominales sin lecturas). Nunca
+  // reducimos la grilla por debajo de ese mínimo.
   useEffect(() => {
     if (!arrayCols[0]) return;
     const first = data[0];
     if (first) {
-      const reps = parseArr(first[arrayCols[0].key] || "");
-      if (reps.length > 0 && reps.length !== repCount) {
-        const timer = setTimeout(() => setRepCount(reps.length), 0);
+      const reps = parseReadings(first[arrayCols[0].key] || "");
+      const nextRepCount = Math.max(minReps, reps.length);
+      if (nextRepCount !== repCount) {
+        const timer = setTimeout(() => setRepCount(nextRepCount), 0);
         return () => clearTimeout(timer);
       }
     }
-  }, [data, arrayCols, repCount]);
+  }, [data, arrayCols, minReps, repCount]);
 
   const getCell = useCallback(
     (ptIdx: number, key: string) => data[ptIdx]?.[key] || "",
@@ -262,7 +262,7 @@ function TransposedMatrix({
   );
   const getReps = useCallback(
     (ptIdx: number, key: string): string[] => {
-      const arr = parseArr(getCell(ptIdx, key));
+      const arr = parseReadings(getCell(ptIdx, key));
       while (arr.length < repCount) arr.push("");
       return arr.slice(0, repCount);
     },
@@ -293,7 +293,7 @@ function TransposedMatrix({
     for (const k of Object.keys(data).map(Number)) {
       const row = { ...data[k] };
       for (const ac of arrayCols)
-        row[ac.key] = [...parseArr(row[ac.key] || ""), ""].join(",");
+        row[ac.key] = [...parseReadings(row[ac.key] || ""), ""].join(",");
       nd[k] = row;
     }
     setRepCount((c) => c + 1);
@@ -306,7 +306,7 @@ function TransposedMatrix({
     for (const k of Object.keys(data).map(Number)) {
       const row = { ...data[k] };
       for (const ac of arrayCols)
-        row[ac.key] = parseArr(row[ac.key] || "")
+        row[ac.key] = parseReadings(row[ac.key] || "")
           .filter((_, i) => i !== repIdx)
           .join(",");
       nd[k] = row;
@@ -809,7 +809,7 @@ function StandardGrid({
   };
 
   const getReps = (rowIdx: number, colKey: string) =>
-    parseArr(data[rowIdx]?.[colKey] || "");
+    parseReadings(data[rowIdx]?.[colKey] || "");
   const updateRep = (
     rowIdx: number,
     colKey: string,
@@ -847,7 +847,7 @@ function StandardGrid({
       if (col.computed) val = computeValue(col, rIdx, row, data, columns);
       else val = row[colKey] || "";
       if (col.type === "number_array")
-        parseArr(val).forEach((v) => {
+        parseReadings(val).forEach((v) => {
           const n = parseFloat(v);
           if (!isNaN(n)) vals.push(n);
         });
