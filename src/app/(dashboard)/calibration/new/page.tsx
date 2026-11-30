@@ -42,6 +42,7 @@ import { AddCalibrationLocationModal } from "@/components/calibration/AddCalibra
 import { isSameCategory } from "@/lib/categoryUtils";
 import { useSerialBridge } from "@/lib/useSerialBridge";
 import { canAcceptSerialReading } from "@/lib/serialReadingPolicy";
+import { writeReadingAt } from "@/lib/gridReadings";
 import {
   TORQUE_UNITS,
   convertTorque,
@@ -945,14 +946,13 @@ export default function NewCalibrationPage() {
         return;
       }
 
-      const existingReps = (targetRow.readings || "")
-        .split(",")
-        .map((s) => s.trim());
-      const nextReps = [...existingReps];
-      while (nextReps.length <= repIndex) {
-        nextReps.push("");
-      }
-      nextReps[repIndex] = String(decision.value);
+      const minReps = torqueGrid?.settings?.min_iterations ?? 5;
+      const readings = writeReadingAt(
+        targetRow.readings,
+        repIndex,
+        minReps,
+        String(decision.value),
+      );
 
       setSerialUnassociatedWarning(null);
       setGridDataMap((prev) => {
@@ -964,7 +964,7 @@ export default function NewCalibrationPage() {
             ...g,
             [pointIndex]: {
               ...r,
-              readings: nextReps.join(","),
+              readings,
             },
           },
         };
