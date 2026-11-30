@@ -27,6 +27,7 @@ import type {
 } from "@/types/calibration";
 import { formatMeasured, formatUncertainty } from "@/lib/metrologyFormat";
 import { isSameCategory } from "@/lib/categoryUtils";
+import { nextConformityRowKey } from "@/lib/conformityRowKey";
 import {
   TORQUE_UNITS,
   convertTorque,
@@ -1414,11 +1415,18 @@ function ConformityAssessment({
   // comparison |Error| + U ≤ EMP is scale-invariant because error, U and EMP
   // are converted with the same exact factor, so this yields exactly the same
   // verdict the backend froze in the calculation unit (ISO/IEC 17025 §7.8.6).
+  const seenRowKeys = new Map<string, number>();
   const rows = results.map((r) => {
     const error = r.error;
     const U = r.expanded_uncertainty_mm ?? r.expanded_uncertainty;
     const verdict = evaluateConformity(error, U, emp, r.conformity_statement);
-    return { point: r, error, U, verdict };
+    return {
+      point: r,
+      error,
+      U,
+      verdict,
+      key: nextConformityRowKey(r, seenRowKeys),
+    };
   });
   const summary = rows.reduce<Record<ConformityVerdict, number>>(
     (acc, r) => {
@@ -1512,9 +1520,7 @@ function ConformityAssessment({
                 ? `${formatMeasured(row.point.nominal_value, row.point.display_resolution ?? resolution)} (${row.point.function})`
                 : formatMeasured(row.point.nominal_value, row.point.display_resolution ?? resolution);
               return (
-                <tr
-                  key={`${row.point.nominal_value}-${row.point.function ?? "base"}`}
-                >
+                <tr key={row.key}>
                   <td className="px-3 py-2 font-mono">{label}</td>
                   <td className="px-3 py-2 text-right font-mono">
                     {row.error !== undefined
