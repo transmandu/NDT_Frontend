@@ -366,7 +366,7 @@ export default function CalibrationReview({
       <div className="flex items-center justify-between mb-2">
         <button
           onClick={onBack}
-          className="flex items-center gap-1 text-xs hover:underline transition-colors"
+          className="flex items-center gap-1 text-xs hover:underline transition-colors cursor-pointer"
           style={{ color: "var(--text-muted)" }}
         >
           <ArrowLeft size={14} /> Volver a Bandeja

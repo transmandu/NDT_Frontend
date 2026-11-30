@@ -169,7 +169,7 @@ export default function CalibrationPage() {
           id="tour-center-table"
           className="panel rounded-md shadow-sm overflow-x-auto w-full"
         >
-          <table className="w-full text-left text-xs min-w-[600px]">
+          <table className="w-full text-left text-xs min-w-150">
             <thead>
               <tr>
                 <th className="px-4 py-2 th-theme text-[11px]">ID Borrador</th>
@@ -240,7 +240,7 @@ export default function CalibrationPage() {
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => setReviewingId(s.id)}
-                        className="inline-flex items-center justify-center rounded text-[11px] font-medium transition-colors h-7 px-3 text-white gap-1.5"
+                        className="inline-flex items-center justify-center rounded text-[11px] font-medium transition-colors h-7 px-3 text-white gap-1.5 cursor-pointer"
                         style={{ backgroundColor: C.accent }}
                       >
                         <Eye size={14} /> Auditar
@@ -255,7 +255,7 @@ export default function CalibrationPage() {
       ) : activeTab === "drafts" ? (
         /* â"€â"€ BORRADORES â"€â"€ */
         <div className="panel rounded-md shadow-sm overflow-x-auto w-full">
-          <table className="w-full text-left text-xs min-w-[600px]">
+          <table className="w-full text-left text-xs min-w-150">
             <thead>
               <tr>
                 <th className="px-4 py-2 th-theme text-[11px]">ID</th>
@@ -392,7 +392,7 @@ export default function CalibrationPage() {
       ) : activeTab === "rejected" ? (
         /* â"€â"€ RECHAZADAS â"€â"€ */
         <div className="panel rounded-md shadow-sm overflow-x-auto w-full">
-          <table className="w-full text-left text-xs min-w-[600px]">
+          <table className="w-full text-left text-xs min-w-150">
             <thead>
               <tr>
                 <th className="px-4 py-2 th-theme text-[11px]">ID</th>
@@ -446,7 +446,7 @@ export default function CalibrationPage() {
                       {s.technician?.name || 'â€"'}
                     </td>
                     <td
-                      className="px-4 py-3 max-w-[200px] truncate"
+                      className="px-4 py-3 max-w-50 truncate"
                       style={{ color: COLORS.danger }}
                       title={s.observation ?? undefined}
                     >
@@ -477,7 +477,7 @@ export default function CalibrationPage() {
           id="tour-center-certs"
           className="panel rounded-md shadow-sm overflow-x-auto w-full"
         >
-          <table className="w-full text-left text-xs min-w-[600px]">
+          <table className="w-full text-left text-xs min-w-150">
             <thead>
               <tr>
                 <th className="px-4 py-2 th-theme text-[11px]">
