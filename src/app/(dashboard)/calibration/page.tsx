@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
+import { motion, AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import api from "@/lib/api";
@@ -12,6 +14,7 @@ import {
   AlertCircle,
   Play,
   Trash2,
+  X,
 } from "lucide-react";
 import CalibrationReview from "@/components/calibration/CalibrationReview";
 import toast from "react-hot-toast";
@@ -40,6 +43,7 @@ export default function CalibrationPage() {
   const [reviewingId, setReviewingId] = useState<number | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [draftToDelete, setDraftToDelete] = useState<number | null>(null);
   const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -95,13 +99,7 @@ export default function CalibrationPage() {
     }
   };
 
-  const handleDeleteDraft = async (id: number) => {
-    if (
-      !window.confirm(
-        `Eliminar borrador CS-${id}? Esta accion no se puede deshacer.`,
-      )
-    )
-      return;
+  const executeDeleteDraft = async (id: number) => {
     setDeletingId(id);
     try {
       await api.delete(`/calibration/sessions/${id}`);
@@ -121,6 +119,17 @@ export default function CalibrationPage() {
     } finally {
       setDeletingId(null);
     }
+  };
+
+  const handleDeleteDraft = (id: number) => {
+    setDraftToDelete(id);
+  };
+
+  const confirmDeleteDraft = async () => {
+    if (draftToDelete === null) return;
+    const id = draftToDelete;
+    setDraftToDelete(null);
+    await executeDeleteDraft(id);
   };
 
   if (reviewingId) {
@@ -651,6 +660,78 @@ export default function CalibrationPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {createPortal(
+        <AnimatePresence>
+          {draftToDelete !== null && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center p-4"
+              style={{ backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)" }}
+              onClick={() => !deletingId && setDraftToDelete(null)}
+            >
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="w-full max-w-sm rounded-xl p-6 shadow-2xl"
+                style={{
+                  backgroundColor: "var(--bg-panel)",
+                  border: `2px solid ${COLORS.danger}20`,
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3 mb-4">
+                  <div
+                    className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: `${COLORS.danger}15` }}
+                  >
+                    <Trash2 size={20} style={{ color: COLORS.danger }} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => !deletingId && setDraftToDelete(null)}
+                    className="p-1 rounded hover-bg cursor-pointer"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                <h3 className="text-md font-bold mb-2" style={{ color: "var(--text-main)" }}>
+                  Eliminar borrador CS-{draftToDelete}?
+                </h3>
+                <p className="text-[12px] mb-6" style={{ color: "var(--text-muted)" }}>
+                  Esta accion no se puede deshacer.
+                </p>
+                <div className="flex gap-3 justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setDraftToDelete(null)}
+                    disabled={!!deletingId}
+                    className="h-8 px-4 rounded text-[13px] font-medium hover-bg transition-colors disabled:opacity-50 cursor-pointer"
+                    style={{ border: "1px solid var(--border-color)", color: "var(--text-muted)" }}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void confirmDeleteDraft()}
+                    disabled={!!deletingId}
+                    className="h-8 px-4 rounded text-[13px] font-semibold text-white flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+                    style={{ backgroundColor: COLORS.danger }}
+                  >
+                    {deletingId ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={15} />}
+                    Eliminar
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
       )}
     </div>
   );
