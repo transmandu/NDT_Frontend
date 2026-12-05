@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -41,24 +41,83 @@ type UserForm = z.infer<typeof userSchema>;
 /* ─── Row Actions Dropdown ────────────────────────────────── */
 function ActionsDropdown({ user, onEdit, onDelete }: { user: User; onEdit: (u: User) => void; onDelete: (u: User) => void }) {
   const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const updatePosition = () => {
+    const btn = btnRef.current;
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const menuWidth = 144; // w-36
+    const menuHeight = 76; // approx 2 items
+    const gap = 4;
+    let top = rect.bottom + gap;
+    let left = rect.right - menuWidth;
+
+    if (top + menuHeight > window.innerHeight - 8) {
+      top = rect.top - menuHeight - gap;
+    }
+    if (left < 8) left = 8;
+    if (left + menuWidth > window.innerWidth - 8) left = window.innerWidth - menuWidth - 8;
+
+    setMenuPos({ top, left });
+  };
+
+  const toggle = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    updatePosition();
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (btnRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleReposition = () => updatePosition();
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [open]);
 
   return (
-    <div className="relative flex justify-end">
+    <div className="flex justify-end">
       <button
-        onClick={() => setOpen(v => !v)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        ref={btnRef}
+        onClick={toggle}
         className="w-7 h-7 rounded flex items-center justify-center transition-colors hover-bg"
         style={{ color: 'var(--text-muted)', border: '1px solid var(--border-color)' }}
+        aria-haspopup="menu"
+        aria-expanded={open}
       >
         <MoreHorizontal size={14} />
       </button>
 
-      {open && (
+      {open && menuPos && createPortal(
         <div
-          className="absolute right-0 top-8 z-50 w-36 rounded-lg shadow-xl overflow-hidden"
-          style={{ backgroundColor: 'var(--bg-panel)', border: '1px solid var(--border-color)' }}
+          ref={menuRef}
+          role="menu"
+          className="fixed z-[9999] w-36 rounded-lg shadow-xl overflow-hidden"
+          style={{
+            top: menuPos.top,
+            left: menuPos.left,
+            backgroundColor: 'var(--bg-panel)',
+            border: '1px solid var(--border-color)',
+          }}
         >
           <button
+            role="menuitem"
             onClick={() => { setOpen(false); onEdit(user); }}
             className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-medium transition-colors hover-bg text-left"
             style={{ color: 'var(--text-main)' }}
@@ -67,6 +126,7 @@ function ActionsDropdown({ user, onEdit, onDelete }: { user: User; onEdit: (u: U
           </button>
           <div style={{ height: '1px', backgroundColor: 'var(--border-color)' }} />
           <button
+            role="menuitem"
             onClick={() => { setOpen(false); onDelete(user); }}
             className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-medium transition-colors text-left"
             style={{ color: '#ef4444' }}
@@ -75,7 +135,8 @@ function ActionsDropdown({ user, onEdit, onDelete }: { user: User; onEdit: (u: U
           >
             <Trash2 size={12} /> Eliminar
           </button>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

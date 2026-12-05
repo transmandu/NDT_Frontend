@@ -48,6 +48,7 @@ export default function Sidebar({
   const [isCalMenuOpen, setIsCalMenuOpen] = useState(true);
   const [isQualityMenuOpen, setIsQualityMenuOpen] = useState(true);
   const [isQuotesMenuOpen, setIsQuotesMenuOpen] = useState(true);
+  const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(true);
   const pathname = usePathname();
   const user = useAuthStore((s) => s.user);
 
@@ -287,28 +288,49 @@ export default function Sidebar({
         {/* ── Admin section ── */}
         {user?.role === "admin" && (
           <div className="px-3 mt-1">
-            <p
-              className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-muted)" }}
-            >
-              Administración
-            </p>
-            <div className="space-y-0.5">
-              <NavItem
-                href="/admin/users"
-                icon={<Users size={14} />}
-                label="Usuarios"
-              />
-              <NavItem
-                href="/schemas"
-                icon={<FileCode2 size={14} />}
-                label="Esquemas"
-              />
-              <NavItem
-                href="/audit-log"
-                icon={<ScrollText size={14} />}
-                label="Bitácora"
-              />
+            <div className="pt-3 pb-1">
+              <button
+                onClick={() => setIsAdminMenuOpen(!isAdminMenuOpen)}
+                className="w-full flex items-center justify-between px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider hover-bg rounded-md transition-colors"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <span className="flex items-center gap-1.5 whitespace-nowrap">
+                  Administración
+                </span>
+                <ChevronDown
+                  size={14}
+                  className={`transform transition-transform ${isAdminMenuOpen ? "" : "-rotate-90"} shrink-0`}
+                />
+              </button>
+
+              <AnimatePresence>
+                {isAdminMenuOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                    className="overflow-hidden mt-1 ml-1.5 pl-1.5 space-y-0.5"
+                    style={{ borderLeft: "1px solid var(--border-color)" }}
+                  >
+                    <NavItem
+                      href="/admin/users"
+                      icon={<Users size={14} />}
+                      label="Usuarios"
+                    />
+                    <NavItem
+                      href="/schemas"
+                      icon={<FileCode2 size={14} />}
+                      label="Esquemas"
+                    />
+                    <NavItem
+                      href="/audit-log"
+                      icon={<ScrollText size={14} />}
+                      label="Bitácora"
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         )}

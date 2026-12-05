@@ -17,6 +17,7 @@ import QualityAttachmentUploader from "@/components/quality/QualityAttachmentUpl
 import QualityTimeline from "@/components/quality/QualityTimeline";
 import QualityRootCauseForm from "@/components/quality/QualityRootCauseForm";
 import type { QualityUiSchema } from "@/types/quality";
+import { fmtDate } from "@/utils/formatters";
 
 export default function CorrectiveActionDetailPage() {
   const { id } = useParams();
@@ -179,7 +180,7 @@ export default function CorrectiveActionDetailPage() {
           ) : (
             <Info label="Responsable" value={ac.assignee?.name} />
           )}
-          <Info label="Fecha objetivo" value={ac.target_date ? new Date(ac.target_date + "T00:00:00").toLocaleDateString("es-ES") : null} />
+          <Info label="Fecha objetivo" value={ac.target_date ? fmtDate(ac.target_date, "es-ES") : "—"} />
           {ac.verified_at && <Info label="Verificado por" value={ac.verifier?.name} />}
           {ac.effectiveness_verification && <Info label="Nota de verificación" value={ac.effectiveness_verification} />}
         </div>

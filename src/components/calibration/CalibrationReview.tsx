@@ -26,6 +26,7 @@ import type {
   UncertaintySource,
 } from "@/types/calibration";
 import { formatMeasured, formatUncertainty } from "@/lib/metrologyFormat";
+import { fmtDate } from "@/utils/formatters";
 import { isSameCategory } from "@/lib/categoryUtils";
 import { nextConformityRowKey } from "@/lib/conformityRowKey";
 import {
@@ -515,9 +516,7 @@ export default function CalibrationReview({
                 Fecha de Calibración
               </p>
               <p className="text-xs font-medium font-mono">
-                {session.calibration_date
-                  ? new Date(session.calibration_date).toLocaleDateString("es")
-                  : "—"}
+                {fmtDate(session.calibration_date, "es")}
               </p>
             </div>
             <div>
@@ -525,11 +524,7 @@ export default function CalibrationReview({
                 Próxima Calibración
               </p>
               <p className="text-xs font-medium font-mono">
-                {session.next_calibration_date
-                  ? new Date(session.next_calibration_date).toLocaleDateString(
-                      "es",
-                    )
-                  : "—"}
+                {fmtDate(session.next_calibration_date, "es")}
               </p>
             </div>
             <div>
