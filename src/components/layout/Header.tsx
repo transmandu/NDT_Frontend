@@ -18,6 +18,7 @@ import {
   AlertCircle,
   Clock,
   X,
+  Check,
   CheckCircle2,
   HelpCircle,
   Zap,
@@ -39,7 +40,11 @@ import { queryClient } from "@/lib/queryClient";
 import { useWeather } from "@/lib/useWeather";
 import { usePathname } from "next/navigation";
 import { useTutorial } from "@/lib/tutorials/useTutorial";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import toast from "react-hot-toast";
+import { getApiError } from "@/lib/apiErrors";
+
+const NOTIFICATIONS_KEY = ["notifications"] as const;
 
 type QualityNotificationType =
   | "nc_issued_certificate_impact"
@@ -70,6 +75,8 @@ interface Notification {
   age: string;
   technician?: string;
   reason?: string;
+  is_read: boolean;
+  read_at: string | null;
 }
 
 const QUALITY_TYPES = new Set<string>([
@@ -167,13 +174,30 @@ export default function Header({
     isLoading: loading,
     refetch,
   } = useQuery({
-    queryKey: ["notifications"],
+    queryKey: NOTIFICATIONS_KEY,
     queryFn: async (): Promise<NotificationsResponse> => {
       const res = await api.get<NotificationsResponse>("/notifications");
       return res.data;
     },
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
+  });
+
+  const markReadMut = useMutation({
+    mutationFn: (id: string) =>
+      api.post<NotificationsResponse>(`/notifications/${id}/read`),
+    onSuccess: (res) => queryClient.setQueryData(NOTIFICATIONS_KEY, res.data),
+    onError: (err) => toast.error(getApiError(err)),
+  });
+
+  const markAllReadMut = useMutation({
+    mutationFn: () =>
+      api.post<NotificationsResponse>("/notifications/read-all"),
+    onSuccess: (res) => {
+      queryClient.setQueryData(NOTIFICATIONS_KEY, res.data);
+      toast.success("Notificaciones marcadas como vistas");
+    },
+    onError: (err) => toast.error(getApiError(err)),
   });
 
   // Cerrar al hacer clic fuera
@@ -221,6 +245,8 @@ export default function Header({
   };
 
   const unread = data?.unread_count ?? 0;
+
+  const hasUnreadItems = Boolean(data?.items.some((n) => !n.is_read));
 
   // Ring animation cuando cambia el conteo de no leídas — ajuste de estado
   // durante el render (no en un efecto) para evitar el render en cascada que
@@ -479,7 +505,7 @@ export default function Header({
         </button>
 
         {/* Notificaciones */}
-        <div className="relative" ref={panelRef}>
+        <div ref={panelRef}>
           <button
             onClick={() => {
               setIsOpen((v) => !v);
@@ -520,206 +546,209 @@ export default function Header({
             )}
           </button>
 
-          {/* Panel de notificaciones */}
+          {/* Drawer lateral derecho de notificaciones */}
           <AnimatePresence>
             {isOpen && (
               <motion.div
-                initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                transition={{ duration: 0.15 }}
-                className="absolute right-0 top-full mt-2 w-80 rounded-xl shadow-2xl z-50 overflow-hidden"
-                style={{
-                  backgroundColor: "var(--bg-panel)",
-                  border: "1px solid var(--border-color)",
-                }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-50"
+                style={{ backgroundColor: "rgba(0,0,0,0.45)", backdropFilter: "blur(2px)" }}
+                onClick={() => setIsOpen(false)}
               >
-                {/* Header del panel */}
-                <div
-                  className="flex items-center justify-between px-4 py-3"
-                  style={{ borderBottom: "1px solid var(--border-color)" }}
+                <motion.aside
+                  initial={{ x: "100%" }}
+                  animate={{ x: 0 }}
+                  exit={{ x: "100%" }}
+                  transition={{ type: "tween", duration: 0.25, ease: "easeOut" }}
+                  className="absolute right-0 top-0 h-full w-full sm:w-105 flex flex-col shadow-2xl"
+                  style={{ backgroundColor: "var(--bg-panel)", borderLeft: "1px solid var(--border-color)" }}
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <div>
-                    <p
-                      className="text-sm font-bold"
-                      style={{ color: "var(--text-main)" }}
-                    >
-                      Notificaciones
-                    </p>
-                    {data && (
-                      <p
-                        className="text-[10px]"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        {unread > 0
-                          ? `${unread} requieren atención`
-                          : "Todo al día"}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => setIsOpen(false)}
-                    className="p-1 rounded hover-bg"
-                    style={{ color: "var(--text-muted)" }}
+                  {/* Header del drawer */}
+                  <div
+                    className="flex items-center justify-between px-5 py-4 shrink-0"
+                    style={{ borderBottom: "1px solid var(--border-color)" }}
                   >
-                    <X size={14} />
-                  </button>
-                </div>
-
-                {/* Lista */}
-                <div className="max-h-80 overflow-y-auto">
-                  {loading && (
-                    <div className="flex items-center justify-center py-8">
-                      <div className="w-5 h-5 rounded-full border-2 border-orange-400 border-t-transparent animate-spin" />
+                    <div>
+                      <p className="text-base font-bold" style={{ color: "var(--text-main)" }}>
+                        Notificaciones
+                      </p>
+                      {data && (
+                        <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                          {unread > 0 ? `${unread} requieren atención` : "Todo al día"}
+                        </p>
+                      )}
                     </div>
-                  )}
-
-                  {!loading && (!data || data.items.length === 0) && (
-                    <div className="flex flex-col items-center justify-center py-8 gap-2">
-                      <CheckCircle2 size={28} style={{ color: "#10B981" }} />
-                      <p
-                        className="text-xs font-medium"
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => markAllReadMut.mutate()}
+                        disabled={!hasUnreadItems || markAllReadMut.isPending}
+                        className="text-[11px] font-semibold px-3 py-1.5 rounded-md hover-bg transition-colors disabled:opacity-40 cursor-pointer"
+                        style={{ color: "var(--brand-primary)", border: "1px solid var(--border-color)" }}
+                        title="Marcar todas como vistas"
+                      >
+                        {markAllReadMut.isPending ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          "Marcar todas"
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsOpen(false)}
+                        className="p-1.5 rounded-md hover-bg"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        Sin notificaciones pendientes
-                      </p>
+                        <X size={16} />
+                      </button>
                     </div>
-                  )}
+                  </div>
 
-                  {!loading &&
-                    data?.items.map((n) => {
-                      const style = PRIORITY_STYLES[n.priority];
-                      const isQuality = QUALITY_TYPES.has(n.type);
-                      const isCommercial = COMMERCIAL_TYPES.has(n.type);
-                      const Icon = isQuality
-                        ? QUALITY_ICONS[n.type as QualityNotificationType]
-                        : isCommercial
-                          ? COMMERCIAL_ICONS[n.type as CommercialNotificationType]
-                          : style.icon;
-                      // Parpadeo rojo cuando la verificación de eficacia ya venció (plan §5.3).
-                      const isOverdue = n.type === "ac_due_verification" && n.priority === "high";
-                      return (
-                        <button
-                          key={n.id}
-                          onClick={() => goToNotification(n)}
-                          className="w-full text-left px-4 py-3 transition-colors hover-bg flex items-start gap-3"
-                          style={{
-                            borderBottom: "1px solid var(--border-color)",
-                          }}
-                        >
+                  {/* Lista */}
+                  <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+                    {loading && (
+                      <div className="flex items-center justify-center py-12">
+                        <div className="w-6 h-6 rounded-full border-2 border-orange-400 border-t-transparent animate-spin" />
+                      </div>
+                    )}
+
+                    {!loading && (!data || data.items.length === 0) && (
+                      <div className="flex flex-col items-center justify-center py-16 gap-3">
+                        <CheckCircle2 size={36} style={{ color: "#10B981" }} />
+                        <p className="text-sm font-medium" style={{ color: "var(--text-muted)" }}>
+                          Sin notificaciones pendientes
+                        </p>
+                      </div>
+                    )}
+
+                    {!loading &&
+                      data?.items.map((n) => {
+                        const style = PRIORITY_STYLES[n.priority];
+                        const isQuality = QUALITY_TYPES.has(n.type);
+                        const isCommercial = COMMERCIAL_TYPES.has(n.type);
+                        const Icon = isQuality
+                          ? QUALITY_ICONS[n.type as QualityNotificationType]
+                          : isCommercial
+                            ? COMMERCIAL_ICONS[n.type as CommercialNotificationType]
+                            : style.icon;
+                        const isOverdue =
+                          n.type === "ac_due_verification" && n.priority === "high";
+
+                        return (
                           <div
-                            className={`shrink-0 mt-0.5 w-7 h-7 rounded-full flex items-center justify-center ${isOverdue ? "animate-pulse" : ""}`}
+                            key={n.id}
+                            className="rounded-xl p-4 shadow-sm"
                             style={{
-                              backgroundColor: style.bg,
-                              border: `1px solid ${style.border}`,
+                              backgroundColor: "var(--bg-app)",
+                              border: "1px solid var(--border-color)",
+                              opacity: n.is_read ? 0.8: 1,
                             }}
                           >
-                            <Icon
-                              size={13}
-                              style={{ color: style.iconColor }}
-                            />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p
-                              className="text-[11px] font-semibold truncate"
-                              style={{ color: "var(--text-main)" }}
-                            >
-                              {n.title}
-                            </p>
-                            <p
-                              className="text-[10px] truncate mt-0.5"
-                              style={{ color: "var(--text-muted)" }}
-                            >
-                              {n.message}
-                            </p>
-                            {n.reason && (
-                              <p
-                                className="text-[9px] mt-0.5 italic truncate"
-                                style={{ color: "#F59E0B" }}
+                            <div className="flex items-start gap-3">
+                              <button
+                                type="button"
+                                onClick={() => goToNotification(n)}
+                                className="flex-1 min-w-0 text-left flex items-start gap-3 cursor-pointer"
                               >
-                                Motivo: {n.reason}
-                              </p>
-                            )}
-                            <div className="flex items-center gap-2 mt-1">
-                              <span
-                                className="text-[9px]"
-                                style={{ color: "var(--text-muted)" }}
+                                <div
+                                  className={`shrink-0 mt-0.5 w-9 h-9 rounded-full flex items-center justify-center ${isOverdue ? "animate-pulse" : ""}`}
+                                  style={{ backgroundColor: style.bg, border: `1px solid ${style.border}` }}
+                                >
+                                  <Icon size={16} style={{ color: style.iconColor }} />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <p className="text-sm font-semibold" style={{ color: "var(--text-main)" }}>
+                                      {n.title}
+                                    </p>
+                                    <span
+                                      className={`shrink-0 w-2 h-2 rounded-full ${isOverdue ? "animate-pulse" : ""}`}
+                                      style={{ backgroundColor: style.dot }}
+                                    />
+                                  </div>
+                                  <p className="text-[14px] mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                                    {n.message}
+                                  </p>
+                                  {n.reason && (
+                                    <p className="text-[11px] mt-1 italic" style={{ color: "#F59E0B" }}>
+                                      Motivo: {n.reason}
+                                    </p>
+                                  )}
+                                  <div className="flex items-center gap-2 mt-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                                    <span>{n.age}</span>
+                                    {n.technician && (
+                                      <>
+                                        <span style={{ color: "var(--border-color)" }}>·</span>
+                                        <span>{n.technician}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                title={n.is_read ? "Ya vista" : "Marcar como vista"}
+                                disabled={n.is_read || markReadMut.isPending}
+                                onClick={() => markReadMut.mutate(n.id)}
+                                className="shrink-0 p-1.5 rounded-md hover-bg transition-colors disabled:opacity-40 cursor-pointer disabled:cursor-default"
+                                style={{ color: n.is_read ? "#10B981" : "var(--brand-primary)" }}
                               >
-                                {n.age}
-                              </span>
-                              {n.technician && (
-                                <>
-                                  <span
-                                    className="text-[9px]"
-                                    style={{ color: "var(--border-color)" }}
-                                  >
-                                    ·
-                                  </span>
-                                  <span
-                                    className="text-[9px]"
-                                    style={{ color: "var(--text-muted)" }}
-                                  >
-                                    {n.technician}
-                                  </span>
-                                </>
-                              )}
+                                {n.is_read ? <CheckCheck size={15} /> : <Check size={15} />}
+                              </button>
                             </div>
                           </div>
-                          <div
-                            className={`shrink-0 w-1.5 h-1.5 rounded-full mt-2 ${isOverdue ? "animate-pulse" : ""}`}
-                            style={{ backgroundColor: style.dot }}
-                          />
-                        </button>
-                      );
-                    })}
-                </div>
-
-                {/* Footer — el destino depende de qué tipos de notificación hay en la
-                    lista; antes siempre apuntaba a /calibration aunque todo el feed
-                    fuera de Calidad (o viceversa). */}
-                {data && data.total > 0 && (
-                  <div
-                    className="px-4 py-2.5 flex flex-col gap-1"
-                    style={{ borderTop: "1px solid var(--border-color)" }}
-                  >
-                    {data.items.some((n) => CALIBRATION_TYPES.has(n.type)) && (
-                      <button
-                        onClick={() => {
-                          setIsOpen(false);
-                          router.push("/calibration");
-                        }}
-                        className="w-full text-center text-[10px] font-semibold transition-colors"
-                        style={{ color: "var(--brand-primary)" }}
-                      >
-                        Ver todas en Revisión y Emisión →
-                      </button>
-                    )}
-                    {data.items.some((n) => QUALITY_TYPES.has(n.type)) && (
-                      <button
-                        onClick={() => {
-                          setIsOpen(false);
-                          router.push("/quality/nc");
-                        }}
-                        className="w-full text-center text-[10px] font-semibold transition-colors"
-                        style={{ color: "var(--brand-primary)" }}
-                      >
-                        Ver todas en Gestión de Calidad →
-                      </button>
-                    )}
-                    {data.items.some((n) => COMMERCIAL_TYPES.has(n.type)) && (
-                      <button
-                        onClick={() => {
-                          setIsOpen(false);
-                          router.push("/quotes");
-                        }}
-                        className="w-full text-center text-[10px] font-semibold transition-colors"
-                        style={{ color: "var(--brand-primary)" }}
-                      >
-                        Ver todas en Cotizaciones →
-                      </button>
-                    )}
+                        );
+                      })}
                   </div>
-                )}
+
+                  {/* Footer */}
+                  {data && data.total > 0 && (
+                    <div
+                      className="px-5 py-3 flex flex-col gap-1.5 shrink-0"
+                      style={{ borderTop: "1px solid var(--border-color)" }}
+                    >
+                      {data.items.some((n) => CALIBRATION_TYPES.has(n.type)) && (
+                        <button
+                          onClick={() => {
+                            setIsOpen(false);
+                            router.push("/calibration");
+                          }}
+                          className="w-full text-center text-[11px] font-semibold transition-colors"
+                          style={{ color: "var(--brand-primary)" }}
+                        >
+                          Ver todas en Revisión y Emisión →
+                        </button>
+                      )}
+                      {data.items.some((n) => QUALITY_TYPES.has(n.type)) && (
+                        <button
+                          onClick={() => {
+                            setIsOpen(false);
+                            router.push("/quality/nc");
+                          }}
+                          className="w-full text-center text-[11px] font-semibold transition-colors"
+                          style={{ color: "var(--brand-primary)" }}
+                        >
+                          Ver todas en Gestión de Calidad →
+                        </button>
+                      )}
+                      {data.items.some((n) => COMMERCIAL_TYPES.has(n.type)) && (
+                        <button
+                          onClick={() => {
+                            setIsOpen(false);
+                            router.push("/quotes");
+                          }}
+                          className="w-full text-center text-[11px] font-semibold transition-colors"
+                          style={{ color: "var(--brand-primary)" }}
+                        >
+                          Ver todas en Cotizaciones →
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </motion.aside>
               </motion.div>
             )}
           </AnimatePresence>
