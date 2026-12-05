@@ -16,6 +16,7 @@ import {
 import CalibrationReview from "@/components/calibration/CalibrationReview";
 import toast from "react-hot-toast";
 import type { CalibrationSession, Certificate } from "@/types/calibration";
+import { fmtDate, parseApiDate } from "@/utils/formatters";
 
 import { C } from "@/lib/colors";
 const COLORS = {
@@ -30,12 +31,6 @@ const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 
 function isDraftResumable(createdAt: string): boolean {
   return Date.now() - new Date(createdAt).getTime() < TWELVE_HOURS_MS;
-}
-
-function parseLocalDate(value: string | null | undefined): Date | null {
-  if (!value) return null;
-  const [y, m, d] = value.split("-");
-  return new Date(+y, +m - 1, +d);
 }
 
 export default function CalibrationPage() {
@@ -172,7 +167,7 @@ export default function CalibrationPage() {
           <table className="w-full text-left text-xs min-w-150">
             <thead>
               <tr>
-                <th className="px-4 py-2 th-theme text-[11px]">ID Borrador</th>
+                <th className="px-4 py-2 th-theme text-[11px]">ID</th>
                 <th className="px-4 py-2 th-theme text-[11px]">Instrumento</th>
                 <th className="px-4 py-2 th-theme text-[11px]">Técnico</th>
                 <th className="px-4 py-2 th-theme text-[11px]">
@@ -225,13 +220,13 @@ export default function CalibrationPage() {
                       className="px-4 py-3"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      {s.technician?.name || 'â€"'}
+                      {s.technician?.name || "—"}
                     </td>
                     <td
                       className="px-4 py-3"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      {new Date(s.created_at).toLocaleDateString("es", {
+                      {fmtDate(s.created_at, "es", {
                         day: "2-digit",
                         month: "short",
                         year: "numeric",
@@ -253,7 +248,7 @@ export default function CalibrationPage() {
           </table>
         </div>
       ) : activeTab === "drafts" ? (
-        /* â"€â"€ BORRADORES â"€â"€ */
+        /* ── BORRADORES ── */
         <div className="panel rounded-md shadow-sm overflow-x-auto w-full">
           <table className="w-full text-left text-xs min-w-150">
             <thead>
@@ -315,7 +310,7 @@ export default function CalibrationPage() {
                         className="px-4 py-3"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        {new Date(s.created_at).toLocaleDateString("es", {
+                        {fmtDate(s.created_at, "es", {
                           day: "2-digit",
                           month: "short",
                           year: "numeric",
@@ -390,7 +385,7 @@ export default function CalibrationPage() {
           </table>
         </div>
       ) : activeTab === "rejected" ? (
-        /* â"€â"€ RECHAZADAS â"€â"€ */
+        /* ── RECHAZADAS ── */
         <div className="panel rounded-md shadow-sm overflow-x-auto w-full">
           <table className="w-full text-left text-xs min-w-150">
             <thead>
@@ -443,14 +438,14 @@ export default function CalibrationPage() {
                       className="px-4 py-3"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      {s.technician?.name || 'â€"'}
+                      {s.technician?.name || "—"}
                     </td>
                     <td
                       className="px-4 py-3 max-w-50 truncate"
                       style={{ color: COLORS.danger }}
                       title={s.observation ?? undefined}
                     >
-                      {s.observation || 'â€"'}
+                      {s.observation || "—"}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
@@ -561,21 +556,15 @@ export default function CalibrationPage() {
                       className="px-4 py-2.5 hidden sm:table-cell text-[11px]"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      {cert.calibration_date
-                        ? parseLocalDate(
-                            cert.calibration_date,
-                          )!.toLocaleDateString("es", {
-                            day: "2-digit",
-                            month: "short",
-                            year: "numeric",
-                          })
-                        : "—"}
+                      {fmtDate(cert.calibration_date, "es", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}
                     </td>
                     <td className="px-4 py-2.5 hidden sm:table-cell text-[11px]">
                       {(() => {
-                        const nextDate = parseLocalDate(
-                          cert.next_calibration_date,
-                        );
+                        const nextDate = parseApiDate(cert.next_calibration_date);
                         return nextDate ? (
                           <span
                             style={{

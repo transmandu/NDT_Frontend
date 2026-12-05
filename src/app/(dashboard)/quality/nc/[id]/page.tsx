@@ -18,6 +18,7 @@ import QualityAttachmentList from "@/components/quality/QualityAttachmentList";
 import QualityAttachmentUploader from "@/components/quality/QualityAttachmentUploader";
 import QualityTimeline from "@/components/quality/QualityTimeline";
 import QualityIssuedResultsBanner from "@/components/quality/QualityIssuedResultsBanner";
+import { fmtDate } from "@/utils/formatters";
 
 export default function NonconformityDetailPage() {
   const { id } = useParams();
@@ -127,9 +128,9 @@ export default function NonconformityDetailPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 text-sm">
           <Info label="Detectada por" value={nc.detector?.name} />
-          <Info label="Fecha de detección" value={nc.detected_at ? new Date(nc.detected_at).toLocaleDateString("es-ES") : null} />
+          <Info label="Fecha de detección" value={fmtDate(nc.detected_at, "es-ES")} />
           {nc.due_date_verification && (
-            <Info label="Verificación de eficacia" value={new Date(nc.due_date_verification + "T00:00:00").toLocaleDateString("es-ES")} />
+            <Info label="Verificación de eficacia" value={fmtDate(nc.due_date_verification, "es-ES")} />
           )}
           {nc.status === "cancelada" && (
             <>

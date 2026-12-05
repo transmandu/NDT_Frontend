@@ -10,6 +10,7 @@ import { C } from "@/lib/colors";
 import { DataTable } from "@/components/ui/data-table";
 import QualityStatusBadge from "@/components/quality/QualityStatusBadge";
 import type { CorrectiveAction } from "@/types/quality";
+import { fmtDate } from "@/utils/formatters";
 
 function buildColumns(): ColumnDef<CorrectiveAction>[] {
   return [
@@ -69,7 +70,7 @@ function buildColumns(): ColumnDef<CorrectiveAction>[] {
         const v = getValue<string | null>();
         return (
           <span className="text-sm font-mono" style={{ color: "var(--text-muted)" }}>
-            {v ? new Date(v + "T00:00:00").toLocaleDateString("es-ES") : "—"}
+            {v ? fmtDate(v, "es-ES") : "—"}
           </span>
         );
       },
