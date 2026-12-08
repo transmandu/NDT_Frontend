@@ -2,12 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { normalizeMeasurement } from '../src/normalizer';
 import type { ParsedFrame } from '../src/parser';
 
-function makeFrame(rawValue: string): ParsedFrame {
+function makeFrame(rawValue: string, prefixHex = '02914220'): ParsedFrame {
   return {
     frameId: 'test-frame-id',
+    prefixHex,
     rawValue,
     numericRawValue: Number(rawValue),
-    rawHex: '02914220',
+    rawHex: `${prefixHex}${Buffer.from(rawValue, 'ascii').toString('hex')}0d`,
     receivedAt: '2026-11-28T10:00:00.000Z',
   };
 }
@@ -50,6 +51,30 @@ describe('normalizeMeasurement', () => {
     });
     expect(m.measured_value).toBe(12.34);
     expect(m.scale_factor).toBe(0.01);
+  });
+
+  it('aplica factor por prefijo cuando el modo del equipo cambia la escala', () => {
+    const m = normalizeMeasurement(makeFrame('28540', '0292d0'), {
+      scaleFactor: 0.1,
+      scaleFactorValidationId: 'VAL-FACTOR-2026-11-29-01',
+      scaleFactorProvisional: false,
+      unit: 'N·m',
+      deviceId: 'torque_comparator',
+      source: 'serial_port',
+      frameProfiles: {
+        '0292d0': {
+          scaleFactor: 0.01,
+          scaleFactorValidationId: 'PROVISIONAL-COM3-0292D0-2026-12-08',
+          scaleFactorProvisional: true,
+        },
+      },
+    });
+
+    expect(m.measured_value).toBe(285.4);
+    expect(m.scale_factor).toBe(0.01);
+    expect(m.scale_factor_validation_id).toBe('PROVISIONAL-COM3-0292D0-2026-12-08');
+    expect(m.scale_factor_provisional).toBe(true);
+    expect(m.frame_prefix_hex).toBe('0292d0');
   });
 
   it('lanza error si el factor de escala es inválido', () => {

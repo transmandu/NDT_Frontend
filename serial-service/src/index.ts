@@ -65,6 +65,7 @@ async function main(): Promise<void> {
         scaleFactor: config.metrology.scaleFactor,
         scaleFactorValidationId: config.metrology.scaleFactorValidationId,
         scaleFactorProvisional: config.metrology.scaleFactorProvisional,
+        frameProfiles: config.metrology.frameProfiles,
         unit: config.metrology.unit,
         deviceId: config.metrology.deviceId,
         source,
@@ -72,10 +73,13 @@ async function main(): Promise<void> {
 
       logger.info('Medición recibida y normalizada', {
         readingId: normalized.reading_id,
+        prefixHex: normalized.frame_prefix_hex,
         rawValue: normalized.raw_value,
         measuredValue: normalized.measured_value,
         unit: normalized.unit,
         scaleFactor: normalized.scale_factor,
+        scaleFactorValidationId: normalized.scale_factor_validation_id,
+        provisional: normalized.scale_factor_provisional,
         source: normalized.source,
       });
 
