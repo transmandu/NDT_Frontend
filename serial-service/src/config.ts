@@ -15,6 +15,12 @@ export const SUPPORTED_TORQUE_UNITS = [
   'lbf·in',
 ] as const;
 
+export interface FrameMetrologyProfileConfig {
+  scaleFactor: number;
+  scaleFactorValidationId: string;
+  scaleFactorProvisional: boolean;
+}
+
 /** Acepta variantes de escritura y devuelve la etiqueta canónica del catálogo. */
 export function canonicalTorqueUnit(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -50,6 +56,7 @@ export interface ServiceConfig {
     scaleFactor: number;
     scaleFactorValidationId: string;
     scaleFactorProvisional: boolean;
+    frameProfiles: Record<string, FrameMetrologyProfileConfig>;
     unit: string;
     deviceId: string;
   };
@@ -190,6 +197,22 @@ export function loadConfig(
 
   const logLevel = ((env.LOG_LEVEL ?? 'info').toLowerCase()) as LogLevel;
 
+  // El factor global aplica al prefijo histórico (02 91 42 20). El prefijo 02 92 D0
+  // se observó en equipo real con indicación 285.4 para raw 28540 => factor 0.01.
+  // Se marca provisional hasta documentar un acta específica para ese modo.
+  const frameProfiles: Record<string, FrameMetrologyProfileConfig> = {
+    '02914220': {
+      scaleFactor,
+      scaleFactorValidationId,
+      scaleFactorProvisional,
+    },
+    '0292d0': {
+      scaleFactor: 0.01,
+      scaleFactorValidationId: 'PROVISIONAL-COM3-0292D0-2026-12-08',
+      scaleFactorProvisional: true,
+    },
+  };
+
   return {
     serial: {
       port,
@@ -204,6 +227,7 @@ export function loadConfig(
       scaleFactor,
       scaleFactorValidationId,
       scaleFactorProvisional,
+      frameProfiles,
       unit,
       deviceId,
     },

@@ -157,4 +157,73 @@ describe('TorqueFrameParser', () => {
     expect(res.frames).toHaveLength(0);
     expect(res.invalidFrames[0].reason).toBe('frame_too_long');
   });
+
+  it('parsea la trama real del equipo Windows (prefijo 02 92 D0, valor 28540)', () => {
+    const parser = new TorqueFrameParser();
+    const frame = Buffer.from('0292d032383534300d', 'hex');
+
+    const res = parser.push(frame);
+
+    expect(res.invalidFrames).toHaveLength(0);
+    expect(res.frames).toHaveLength(1);
+    expect(res.frames[0].rawValue).toBe('28540');
+    expect(res.frames[0].numericRawValue).toBe(28540);
+    expect(res.frames[0].rawHex).toBe('0292d032383534300d');
+    expect(parser.getPendingBytesCount()).toBe(0);
+  });
+
+  it('parsea tramas reales consecutivas con prefijo 02 92 D0', () => {
+    const parser = new TorqueFrameParser();
+    const a = Buffer.from('0292d032383534300d', 'hex'); // 28540
+    const b = Buffer.from('0292d0323630390d', 'hex');   // 2609
+
+    const res = parser.push(Buffer.concat([a, b]));
+
+    expect(res.invalidFrames).toHaveLength(0);
+    expect(res.frames.map((f) => f.rawValue)).toEqual(['28540', '2609']);
+  });
+
+  it('acepta mezcla de prefijo documentado y prefijo de equipo real', () => {
+    const parser = new TorqueFrameParser();
+    const documented = Buffer.from('02914220323539300d', 'hex'); // 2590
+    const realDevice = Buffer.from('0292d032383534300d', 'hex'); // 28540
+
+    const res = parser.push(Buffer.concat([documented, realDevice]));
+
+    expect(res.invalidFrames).toHaveLength(0);
+    expect(res.frames.map((f) => f.rawValue)).toEqual(['2590', '28540']);
+  });
+
+  it('rechaza un prefijo desconocido aunque conserve STX, payload numérico y CR', () => {
+    const parser = new TorqueFrameParser();
+    const unknownPrefix = Buffer.from([0x02, 0x93, 0xd0, 0x32, 0x38, 0x35, 0x34, 0x30, 0x0d]);
+
+    const res = parser.push(unknownPrefix);
+
+    expect(res.frames).toHaveLength(0);
+    expect(res.invalidFrames).toHaveLength(1);
+    expect(res.invalidFrames[0].reason).toBe('invalid_frame_prefix');
+  });
+
+  it('rechaza prefijo conocido 02 92 D0 pero sin valor numérico', () => {
+    const parser = new TorqueFrameParser();
+    const empty = Buffer.from([0x02, 0x92, 0xd0, 0x0d]);
+
+    const res = parser.push(empty);
+
+    expect(res.frames).toHaveLength(0);
+    expect(res.invalidFrames).toHaveLength(1);
+    expect(res.invalidFrames[0].reason).toBe('frame_too_short_or_missing_value');
+  });
+
+  it('rechaza payload no numérico con prefijo 02 92 D0', () => {
+    const parser = new TorqueFrameParser();
+    const nonNumeric = Buffer.from([0x02, 0x92, 0xd0, 0x32, 0x41, 0x39, 0x30, 0x0d]); // "2A90"
+
+    const res = parser.push(nonNumeric);
+
+    expect(res.frames).toHaveLength(0);
+    expect(res.invalidFrames).toHaveLength(1);
+    expect(res.invalidFrames[0].reason).toBe('non_numeric_ascii_payload');
+  });
 });

@@ -1,21 +1,45 @@
 import crypto from 'node:crypto';
 
 /**
- * Prefijo de trama observado en captura_serial_01.bin:
- *   0x02: STX (inicio de trama)
- *   0x91: Byte de control propietario (significado oficial pendiente de documentación)
- *   0x42: Carácter ASCII 'B'
- *   0x20: Carácter ASCII espacio ' '
+ * Prefijos de trama observados:
+ *
+ * 1) fixtures/captura_serial_01.bin (captura de laboratorio documentada):
+ *    0x02 STX | 0x91 control propietario | 0x42 'B' | 0x20 espacio
+ *    Ej.: 02 91 42 20 32 35 39 30 0D => "2590"
+ *
+ * 2) Equipo real (primer contacto Windows, COM3, 9600 8N1):
+ *    0x02 STX | 0x92 control/modo propietario | 0xD0 estado/modo
+ *    Ej.: 02 92 D0 32 38 35 34 30 0D => "28540"
+ *
+ * Los bytes entre STX y el payload numérico varían según modo/canal del
+ * comprobador y no forman parte del valor metrológico. Solo se aceptan
+ * prefijos conocidos para no relajar la detección de tramas corruptas.
  */
-export const EXPECTED_PREFIX = Buffer.from([0x02, 0x91, 0x42, 0x20]);
+export const EXPECTED_PREFIXES: readonly Buffer[] = [
+  Buffer.from([0x02, 0x91, 0x42, 0x20]),
+  Buffer.from([0x02, 0x92, 0xd0]),
+];
+
+/** Compatibilidad: prefijo histórico de la captura documentada. */
+export const EXPECTED_PREFIX = EXPECTED_PREFIXES[0];
 export const START_BYTE = 0x02;
 export const DEFAULT_TERMINATOR_BYTE = 0x0d; // CR
 const MAX_BUFFER_SIZE = 4096;
 const MAX_FRAME_LENGTH = 64; // prefijo + hasta 59 dígitos + terminador
 const STALE_PARTIAL_FRAME_MS = 5000;
 
+function matchKnownPrefix(frame: Buffer): Buffer | null {
+  for (const prefix of EXPECTED_PREFIXES) {
+    if (frame.length >= prefix.length && frame.subarray(0, prefix.length).equals(prefix)) {
+      return prefix;
+    }
+  }
+  return null;
+}
+
 export interface ParsedFrame {
   frameId: string;
+  prefixHex: string;
   rawValue: string;
   numericRawValue: number;
   rawHex: string;
@@ -203,8 +227,8 @@ export class TorqueFrameParser {
     const receivedAt = new Date().toISOString();
     const rawHex = frame.toString('hex');
 
-    // Longitud mínima: 4 bytes de prefijo + al menos 1 dígito ASCII + 1 byte terminador = 6
-    if (frame.length < EXPECTED_PREFIX.length + 2) {
+    const minPrefixLength = Math.min(...EXPECTED_PREFIXES.map((p) => p.length));
+    if (frame.length < minPrefixLength + 2) {
       return {
         invalid: {
           reason: 'frame_too_short_or_missing_value',
@@ -214,12 +238,22 @@ export class TorqueFrameParser {
       };
     }
 
-    // Validar prefijo exacto: 02 91 42 20
-    const prefix = frame.subarray(0, EXPECTED_PREFIX.length);
-    if (!prefix.equals(EXPECTED_PREFIX)) {
+    const prefix = matchKnownPrefix(frame);
+    if (!prefix) {
       return {
         invalid: {
           reason: 'invalid_frame_prefix',
+          rawHex,
+          receivedAt,
+        },
+      };
+    }
+
+    // prefijo conocido + al menos 1 dígito ASCII + terminador
+    if (frame.length < prefix.length + 2) {
+      return {
+        invalid: {
+          reason: 'frame_too_short_or_missing_value',
           rawHex,
           receivedAt,
         },
@@ -238,7 +272,7 @@ export class TorqueFrameParser {
     }
 
     // Extraer el campo numérico ASCII
-    const valueBytes = frame.subarray(EXPECTED_PREFIX.length, frame.length - 1);
+    const valueBytes = frame.subarray(prefix.length, frame.length - 1);
     const rawValue = valueBytes.toString('ascii');
 
     // Solo dígitos ASCII (0x30-0x39). No se permiten espacios, letras ni signos no observados.
@@ -266,6 +300,7 @@ export class TorqueFrameParser {
     return {
       frame: {
         frameId: crypto.randomUUID(),
+        prefixHex: prefix.toString('hex'),
         rawValue,
         numericRawValue,
         rawHex,

@@ -2,10 +2,10 @@
 
 Servicio local en Node.js + TypeScript para capturar tramas del comprobador de torque vía puerto serial USB (`9600 8N1`) y enviarlas en tiempo real al frontend de **Orinoco Quality & Control (LIMS NDT)** mediante un servidor WebSocket autenticado en `127.0.0.1`.
 
-> **Documentación metrológica sobre `SCALE_FACTOR=0.1`:**
-> El factor `0.1` (`valor_medido = valor_recibido × 0.1`) decodifica el campo serial entero a la indicación del comprobador. Está documentado en [`docs/scale-factor-validation.md`](docs/scale-factor-validation.md) con tres observaciones directas (`2590 → 259.0 N·m`, `2609 → 260.9 N·m`, `2652 → 265.2 N·m`) y el hash de la captura de origen. Ese acta cubre **la conversión de formato**, no la calibración del instrumento: para certificar se requiere además el informe de calibración vigente del comparador. El factor solo se configura en el `.env` del servicio, nunca desde la interfaz web.
+> **Documentación metrológica sobre la conversión serial:**
+> La conversión depende del **prefijo/modo** de la trama. El prefijo histórico `02 91 42 20` está documentado en [`docs/scale-factor-validation.md`](docs/scale-factor-validation.md) con factor `0.1` (`2590 → 259.0 N·m`, `2609 → 260.9 N·m`, `2652 → 265.2 N·m`, ID `VAL-FACTOR-2026-11-29-01`). El prefijo observado en equipo real `02 92 D0` usa factor `0.01` (`28540 → 285.4 N·m`) y queda marcado como **provisional** (`PROVISIONAL-COM3-0292D0-2026-12-08`) hasta contar con acta/evidencia firmada para ese modo.
 >
-> El servicio **no inicia** sin `SCALE_FACTOR` (explícito) ni `SCALE_FACTOR_VALIDATION_ID`, que debe identificar el acta documentada. Si el factor sigue siendo provisional (`SCALE_FACTOR_PROVISIONAL=true` o un id que empiece con `PROVISIONAL-`), el frontend exige la confirmación explícita «Aceptar factor provisional» antes de registrar cada sesión.
+> Esas actas cubren **la conversión de formato**, no la calibración del instrumento: para certificar se requiere además el informe de calibración vigente del comparador. El factor solo se configura en el servicio, nunca desde la interfaz web. Si el factor sigue siendo provisional, el frontend exige la confirmación explícita «Aceptar factor provisional» antes de registrar cada sesión.
 
 ---
 
@@ -126,20 +126,19 @@ npm run sim
 
 ## 8. Protocolo serial soportado
 
-Trama observada en laboratorio (`Documents/captura_serial_01.bin`):
+Tramas observadas:
 
 ```
-02 91 42 20 [VALOR ASCII] 0D
+02 91 42 20 [VALOR ASCII] 0D   (captura de laboratorio documentada: 2590, 2609, 2652)
+02 92 D0    [VALOR ASCII] 0D   (equipo real, primer contacto Windows/COM3: 28540)
 ```
 
 - `02`: inicio de trama (STX).
-- `91`: byte de control propietario (pendiente de documentación oficial del fabricante).
-- `42`: carácter ASCII `'B'`.
-- `20`: espacio ASCII `' '`.
+- `91 42 20` / `92 D0`: bytes de control/modo propietarios. Varían según el equipo o canal; no forman parte del valor metrológico, pero **sí identifican el perfil de conversión**.
 - `[VALOR ASCII]`: dígitos ASCII (`0-9`) sin punto decimal.
 - `0D`: retorno de carro (CR).
 
-Cualquier trama con prefijo distinto, bytes residuales previos, caracteres no numéricos o longitud incompleta es rechazada y registrada en `logs/serial-service-YYYY-MM-DD.log`.
+El parser acepta solo prefijos conocidos y sigue rechazando tramas con prefijo desconocido, bytes residuales, caracteres no numéricos o longitud inválida. La evidencia se registra en `logs/serial-service-YYYY-MM-DD.log` y en `frame_hex`. Para `02 92 D0` la conversión queda provisional hasta documentar el acta de ese modo.
 
 ---
 
