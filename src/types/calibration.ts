@@ -239,6 +239,8 @@ export interface CalibrationSession {
   procedure_schema_id: number;
   certificate_code: string | null;
   category: string;
+  calibration_method_id?: number | null;
+  calibration_method?: string | null;
   /** Torque only: unit in which the technician enters the readings (transducer display). null for legacy/other categories. */
   reading_unit?: string | null;
   /** Torque only: unit in which the certificate reports the results. null for legacy/other categories. */
@@ -357,6 +359,13 @@ export interface CalibrationLocation {
   id: number;
   name: string;
   address: string | null;
+  is_active: boolean;
+}
+
+export interface CalibrationMethod {
+  id: number;
+  name: string;
+  description?: string | null;
   is_active: boolean;
 }
 

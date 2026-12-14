@@ -217,6 +217,11 @@ export function loadConfig(
       scaleFactorValidationId: 'PROVISIONAL-COM3-0292D0-2026-12-08',
       scaleFactorProvisional: true,
     },
+    '029250': {
+      scaleFactor: 0.01,
+      scaleFactorValidationId: 'PROVISIONAL-COM5-029250-2026-12-14',
+      scaleFactorProvisional: true,
+    },
   };
 
   return {

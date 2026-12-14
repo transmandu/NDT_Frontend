@@ -8,8 +8,9 @@ import crypto from 'node:crypto';
  *    Ej.: 02 91 42 20 32 35 39 30 0D => "2590"
  *
  * 2) Equipo real (rango 300 N·m, COM3/COM5, 9600 8N1):
- *    0x02 STX | 0x92 control/modo propietario | 0xD0 estado/modo
+ *    0x02 STX | 0x92 control/modo propietario | 0xD0 o 0x50 estado/modo
  *    Ej.: 02 92 D0 32 38 35 34 30 0D => "28540" (factor 0.01 => 285.40 N·m)
+ *    Ej.: 02 92 50 31 34 35 37 30 0D => "14570" (factor 0.01 => 145.70 N·m)
  *
  * 3) Equipo real (rango 3000 N·m, COM5, 9600 8N1):
  *    0x02 STX | 0x91 control | 0xC2 estado/rango | 0x20 espacio
@@ -23,6 +24,7 @@ export const EXPECTED_PREFIXES: readonly Buffer[] = [
   Buffer.from([0x02, 0x91, 0x42, 0x20]),
   Buffer.from([0x02, 0x91, 0xc2, 0x20]),
   Buffer.from([0x02, 0x92, 0xd0]),
+  Buffer.from([0x02, 0x92, 0x50]),
 ];
 
 /** Compatibilidad: prefijo histórico de la captura documentada. */
