@@ -23,6 +23,7 @@ import type {
   Standard,
   Client,
   CalibrationLocation,
+  CalibrationMethod,
   GridSchema,
   BudgetPreview,
   BudgetPoint,
@@ -39,6 +40,7 @@ import DynamicGrid, {
 import { SerialBridgePanel } from "@/components/calibration/SerialBridgePanel";
 import { AddClientModal } from "@/components/calibration/AddClientModal";
 import { AddCalibrationLocationModal } from "@/components/calibration/AddCalibrationLocationModal";
+import { AddCalibrationMethodModal } from "@/components/calibration/AddCalibrationMethodModal";
 import { isSameCategory } from "@/lib/categoryUtils";
 import { useSerialBridge } from "@/lib/useSerialBridge";
 import { canAcceptSerialReading } from "@/lib/serialReadingPolicy";
@@ -302,6 +304,16 @@ export default function NewCalibrationPage() {
       api.get("/calibration-locations").then((res) => res.data.data || []),
   });
 
+  const { data: calibrationMethods = [] } = useQuery<CalibrationMethod[]>({
+    queryKey: ["calibrationMethods"],
+    queryFn: async () => {
+      const res = await api.get("/calibration-methods");
+      const payload = res.data?.data ?? res.data;
+      return Array.isArray(payload) ? payload : [];
+    },
+    staleTime: 0,
+  });
+
   const loading = loadingInstruments || loadingStandards || loadingSchemas;
 
   // ─── Selections ───
@@ -323,10 +335,12 @@ export default function NewCalibrationPage() {
   // El N° de OT ya no se ingresa aquí: el backend lo asigna automáticamente al crear la sesión.
   const [selectedClient, setSelectedClient] = useState("");
   const [selectedLocation, setSelectedLocation] = useState("");
+  const [selectedMethod, setSelectedMethod] = useState("");
   const [receptionDate, setReceptionDate] = useState("");
   const [tempFinal, setTempFinal] = useState("");
   const [showAddClient, setShowAddClient] = useState(false);
   const [showAddLocation, setShowAddLocation] = useState(false);
+  const [showAddMethod, setShowAddMethod] = useState(false);
 
   const handleClientCreated = async (created: Client) => {
     await queryClient.invalidateQueries({ queryKey: ["clients"] });
@@ -338,6 +352,12 @@ export default function NewCalibrationPage() {
     await queryClient.invalidateQueries({ queryKey: ["calibrationLocations"] });
     setSelectedLocation(String(created.id));
     setShowAddLocation(false);
+  };
+
+  const handleMethodCreated = async (created: CalibrationMethod) => {
+    await queryClient.invalidateQueries({ queryKey: ["calibrationMethods"] });
+    setSelectedMethod(String(created.id));
+    setShowAddMethod(false);
   };
 
   // ── Environmental / Metadata ──
@@ -604,6 +624,11 @@ export default function NewCalibrationPage() {
         setSelectedLocation(
           session.calibration_location_id
             ? String(session.calibration_location_id)
+            : "",
+        );
+        setSelectedMethod(
+          session.calibration_method_id
+            ? String(session.calibration_method_id)
             : "",
         );
         setReceptionDate(
@@ -1425,6 +1450,7 @@ export default function NewCalibrationPage() {
       calibration_location_id: selectedLocation
         ? parseInt(selectedLocation)
         : null,
+      calibration_method_id: selectedMethod ? parseInt(selectedMethod) : null,
       procedure_schema_id: matchedSchema?.id,
       category: selectedInst?.category || "",
       // Torque only — backend fuerza null en otras categorías.
@@ -1456,6 +1482,7 @@ export default function NewCalibrationPage() {
       selectedInstrument,
       selectedClient,
       selectedLocation,
+      selectedMethod,
       matchedSchema,
       selectedInst,
       environmentalData,
@@ -1492,6 +1519,10 @@ export default function NewCalibrationPage() {
       toast.error("El esquema del procedimiento no está disponible");
       return false;
     }
+    if (!selectedMethod) {
+      toast.error("Seleccione un método de calibración");
+      return false;
+    }
     return true;
   }, [
     selectedInstrument,
@@ -1499,6 +1530,7 @@ export default function NewCalibrationPage() {
     procedureCode,
     selectedStandard2,
     matchedSchema,
+    selectedMethod,
   ]);
 
   // ─── Start calibration: create draft session immediately ───
@@ -1541,6 +1573,7 @@ export default function NewCalibrationPage() {
       try {
         await api.put(`/calibration/sessions/${activeSessionId}`, {
           raw_payload: buildPayload(),
+          calibration_method_id: selectedMethod ? parseInt(selectedMethod) : null,
           // Las unidades viajan junto al payload: al cambiar la unidad de
           // lectura se convierten los valores de la grilla, y ambas cosas
           // deben persistir en el mismo request (si no, el backend
@@ -1556,7 +1589,14 @@ export default function NewCalibrationPage() {
         setAutoSaving(false);
       }
     }, 2000);
-  }, [activeSessionId, buildPayload, isTorque, readingUnit, reportUnit]);
+  }, [
+    activeSessionId,
+    buildPayload,
+    selectedMethod,
+    isTorque,
+    readingUnit,
+    reportUnit,
+  ]);
 
   useEffect(() => {
     if (!activeSessionId || Object.keys(gridDataMap).length === 0) return;
@@ -1579,6 +1619,10 @@ export default function NewCalibrationPage() {
     // M-LAB-01: segundo patrón (Humedad Relativa) es obligatorio
     if (procedureCode === "M-LAB-01" && !selectedStandard2) {
       toast.error("M-LAB-01 requiere un segundo patrón de Humedad Relativa");
+      return false;
+    }
+    if (!selectedMethod) {
+      toast.error("Seleccione un método de calibración");
       return false;
     }
     if (!nextCalibrationDate) {
@@ -1655,6 +1699,7 @@ export default function NewCalibrationPage() {
     selectedStandard,
     environmentalData,
     matchedSchema,
+    selectedMethod,
     grids,
     gridDataMap,
     notApplicableGrids,
@@ -1693,6 +1738,7 @@ export default function NewCalibrationPage() {
       await api.put(`/calibration/sessions/${sessionId}`, {
         client_id: sessionBody.client_id,
         calibration_location_id: sessionBody.calibration_location_id,
+        calibration_method_id: sessionBody.calibration_method_id,
         ambient_temperature: sessionBody.ambient_temperature,
         ambient_temperature_final: sessionBody.ambient_temperature_final,
         ambient_temperature_uncertainty:
@@ -1747,13 +1793,12 @@ export default function NewCalibrationPage() {
         );
         sessionId = createRes.data.session.id;
         setActiveSessionId(sessionId);
-      } else if (isTorque) {
-        // El borrador pudo crearse con otra unidad de lectura/informe: el
-        // cálculo se ejecuta con la unidad persistida, así que se sincroniza
-        // antes de enviar a revisión.
+      } else {
         await api.put(`/calibration/sessions/${sessionId}`, {
-          reading_unit: readingUnit || null,
-          report_unit: reportUnit || null,
+          calibration_method_id: selectedMethod ? parseInt(selectedMethod) : null,
+          ...(isTorque
+            ? { reading_unit: readingUnit || null, report_unit: reportUnit || null }
+            : {}),
         });
       }
 
@@ -2749,6 +2794,40 @@ export default function NewCalibrationPage() {
                         </button>
                       </div>
                     </div>
+
+                    <div className="space-y-1 sm:col-span-2">
+                      <label
+                        className="text-[10px] font-medium uppercase tracking-wider"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        M&eacute;todo de Calibraci&oacute;n <span className="text-red-500">*</span>
+                      </label>
+                      <div className="flex gap-2">
+                        <select
+                          value={selectedMethod}
+                          onChange={(e) => setSelectedMethod(e.target.value)}
+                          className="w-full h-8 px-2.5 rounded input-theme text-xs"
+                        >
+                          <option value="">— Seleccionar m&eacute;todo —</option>
+                          {calibrationMethods.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddMethod(true)}
+                          className="h-8 px-2.5 rounded text-[10px] font-semibold whitespace-nowrap"
+                          style={{
+                            border: "1px solid var(--border-color)",
+                            color: "var(--text-muted)",
+                          }}
+                        >
+                          + Nuevo
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   <p
@@ -2771,6 +2850,13 @@ export default function NewCalibrationPage() {
                   <AddCalibrationLocationModal
                     onClose={() => setShowAddLocation(false)}
                     onCreated={handleLocationCreated}
+                  />
+                )}
+
+                {showAddMethod && (
+                  <AddCalibrationMethodModal
+                    onClose={() => setShowAddMethod(false)}
+                    onCreated={handleMethodCreated}
                   />
                 )}
 

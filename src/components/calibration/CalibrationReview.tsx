@@ -476,6 +476,14 @@ export default function CalibrationReview({
             </div>
             <div>
               <p className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+                Método de Calibración
+              </p>
+              <p className="text-xs font-medium">
+                {session.calibration_method || "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px]" style={{ color: "var(--text-muted)" }}>
                 Temperatura Amb.
               </p>
               <p className="text-xs font-medium font-mono">

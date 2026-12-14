@@ -63,6 +63,7 @@ export default async function VerifyPage({
     cert,
     instrument,
     procedure,
+    calibration_method,
     environment,
     results,
     standards,
@@ -196,6 +197,10 @@ export default async function VerifyPage({
             <Field
               label="Procedimiento"
               value={procedure ? `${procedure.name} — ${procedure.code}` : "—"}
+            />
+            <Field
+              label="Método de Calibración"
+              value={calibration_method || "—"}
             />
             <Field label="Técnico" value={technician} />
             <Field label="Auditor / Revisor" value={auditor} />

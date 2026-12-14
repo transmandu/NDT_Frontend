@@ -55,6 +55,7 @@ export interface VerificationResponse {
         name: string;
         code: string;
     };
+    calibration_method?: string | null;
     environment?: {
         temperature: number;
         temperature_unc: number;
