@@ -95,6 +95,18 @@ describe("canAcceptSerialReading", () => {
     if (!decision.accepted) expect(decision.reason).toMatch(/improbable/);
   });
 
+  it("acepta lecturas ligeramente por encima de rangeMax dentro de tolerancia de calibración", () => {
+    const decision = canAcceptSerialReading({
+      ...base,
+      measurement: { ...measurement, measured_value: 47 },
+      rangeMin: 10,
+      rangeMax: 46,
+      emp: 4,
+      nominalValue: "46",
+    });
+    expect(decision).toEqual({ accepted: true, value: 47 });
+  });
+
   it("no pisa una celda ocupada salvo autorización explícita", () => {
     const occupied = { ...base, existingReading: "255" };
     expect(canAcceptSerialReading(occupied)).toMatchObject({ accepted: false });

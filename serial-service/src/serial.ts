@@ -2,25 +2,76 @@ import { SerialPort } from 'serialport';
 import type { ServiceConfig } from './config';
 import type { Logger } from './logger';
 
+export interface SerialPortInfo {
+  path: string;
+  manufacturer?: string;
+  friendlyName?: string;
+  serialNumber?: string;
+}
+
 export interface SerialManagerCallbacks {
   onData: (chunk: Buffer) => void;
   onStatusChange: (connected: boolean, lastError: string | null) => void;
 }
 
-const INITIAL_BACKOFF_MS = 2000;
-const MAX_BACKOFF_MS = 30000;
+const INITIAL_BACKOFF_MS = 1000;
+const MAX_BACKOFF_MS = 10000;
 
 export class SerialPortManager {
   private port: SerialPort | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private backoffMs = INITIAL_BACKOFF_MS;
   private stopping = false;
+  private currentPort: string;
 
   constructor(
     private readonly config: ServiceConfig['serial'],
     private readonly logger: Logger,
     private readonly callbacks: SerialManagerCallbacks
-  ) {}
+  ) {
+    this.currentPort = config.port;
+  }
+
+  public static async listPorts(): Promise<SerialPortInfo[]> {
+    const ports = await SerialPort.list();
+    return ports
+      .map((p) => {
+        const record = p as unknown as {
+          path: string;
+          manufacturer?: string;
+          friendlyName?: string;
+          serialNumber?: string;
+        };
+        return {
+          path: record.path,
+          ...(record.manufacturer ? { manufacturer: record.manufacturer } : {}),
+          ...(record.friendlyName ? { friendlyName: record.friendlyName } : {}),
+          ...(record.serialNumber ? { serialNumber: record.serialNumber } : {}),
+        };
+      })
+      .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+  }
+
+  public getPort(): string {
+    return this.currentPort;
+  }
+
+  public setPort(newPort: string): void {
+    const trimmed = newPort.trim();
+    if (!trimmed) return;
+    if (trimmed === this.currentPort && this.port?.isOpen) return;
+
+    this.logger.info(`Cambiando puerto serial de ${this.currentPort} a ${trimmed}`);
+    this.currentPort = trimmed;
+    this.backoffMs = INITIAL_BACKOFF_MS;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (!this.stopping) {
+      void this.connect();
+    }
+  }
 
   public start(): void {
     this.stopping = false;
@@ -45,7 +96,9 @@ export class SerialPortManager {
     await this.disposePort();
     if (this.stopping) return;
 
-    this.logger.info(`Abriendo puerto serial ${this.config.port}...`, {
+    const targetPort = this.currentPort;
+
+    this.logger.info(`Abriendo puerto serial ${targetPort}...`, {
       baudRate: this.config.baudRate,
       dataBits: this.config.dataBits,
       parity: this.config.parity,
@@ -54,7 +107,7 @@ export class SerialPortManager {
     });
 
     const port = new SerialPort({
-      path: this.config.port,
+      path: targetPort,
       baudRate: this.config.baudRate,
       dataBits: this.config.dataBits,
       parity: this.config.parity,
@@ -62,6 +115,7 @@ export class SerialPortManager {
       rtscts: this.config.flowControl === 'rtscts',
       xon: this.config.flowControl === 'xonxoff',
       xoff: this.config.flowControl === 'xonxoff',
+      highWaterMark: 64,
       autoOpen: false,
     });
 
@@ -69,7 +123,19 @@ export class SerialPortManager {
 
     port.on('open', () => {
       this.backoffMs = INITIAL_BACKOFF_MS;
-      this.logger.info(`Puerto serial ${this.config.port} abierto (${this.config.baudRate} ${this.config.dataBits}${this.config.parity}${this.config.stopBits})`);
+      // Señalizar DTR/RTS activos cuando no hay control de flujo por hardware:
+      // muchos comprobadores RS-232 retienen la transmisión hasta ver RTS alto
+      // (o agotan un timeout interno antes de enviar).
+      if (this.config.flowControl === 'none') {
+        port.set({ dtr: true, rts: true }, (setErr) => {
+          if (setErr) {
+            this.logger.warn(`No se pudo activar DTR/RTS en ${targetPort}`, {
+              error: setErr.message,
+            });
+          }
+        });
+      }
+      this.logger.info(`Puerto serial ${targetPort} abierto (${this.config.baudRate} ${this.config.dataBits}${this.config.parity}${this.config.stopBits})`);
       this.callbacks.onStatusChange(true, null);
     });
 
@@ -78,20 +144,20 @@ export class SerialPortManager {
     });
 
     port.on('error', (err: Error) => {
-      this.logger.error(`Error en puerto serial ${this.config.port}`, { error: err.message });
+      this.logger.error(`Error en puerto serial ${targetPort}`, { error: err.message });
       this.callbacks.onStatusChange(false, err.message);
       this.scheduleReconnect();
     });
 
     port.on('close', () => {
-      this.logger.warn(`Puerto serial ${this.config.port} cerrado`);
+      this.logger.warn(`Puerto serial ${targetPort} cerrado`);
       this.callbacks.onStatusChange(false, this.stopping ? null : 'Puerto serial desconectado');
       this.scheduleReconnect();
     });
 
     port.open((err) => {
       if (err) {
-        this.logger.error(`No se pudo abrir ${this.config.port}: ${err.message}`);
+        this.logger.error(`No se pudo abrir ${targetPort}: ${err.message}`);
         this.callbacks.onStatusChange(false, err.message);
         this.scheduleReconnect();
       }
@@ -122,7 +188,7 @@ export class SerialPortManager {
     // Jitter para que varios servicios no reconecten exactamente al mismo tiempo.
     const delay = Math.round(this.backoffMs * (0.8 + Math.random() * 0.4));
     this.backoffMs = Math.min(this.backoffMs * 2, MAX_BACKOFF_MS);
-    this.logger.info(`Reintentando conexión a ${this.config.port} en ${(delay / 1000).toFixed(1)}s...`);
+    this.logger.info(`Reintentando conexión a ${this.currentPort} en ${(delay / 1000).toFixed(1)}s...`);
 
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;

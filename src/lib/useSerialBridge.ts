@@ -11,6 +11,7 @@ import toast from "react-hot-toast";
 import type {
   SerialConnectionState,
   SerialMeasurement,
+  SerialPortInfo,
   SerialServiceStatus,
 } from "@/types/calibration";
 import {
@@ -23,7 +24,7 @@ import {
 // NEXT_PUBLIC_* en el bundle de Vercel (cambiar el token no requiere rebuild).
 const SERIAL_WS_URL = "ws://127.0.0.1:8765";
 const MAX_PROCESSED_IDS = 500;
-const RECONNECT_DELAY_MS = 4000;
+const RECONNECT_DELAY_MS = 1500;
 const TOAST_DEDUPE_MS = 3000;
 
 interface UseSerialBridgeOptions {
@@ -63,6 +64,7 @@ export function useSerialBridge({
   const [connectionState, setConnectionState] =
     useState<SerialConnectionState>("service_disconnected");
   const [status, setStatus] = useState<SerialServiceStatus | null>(null);
+  const [availablePorts, setAvailablePorts] = useState<SerialPortInfo[]>([]);
   const [lastMeasurement, setLastMeasurement] =
     useState<SerialMeasurement | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
@@ -152,6 +154,7 @@ export function useSerialBridge({
       ws.onopen = () => {
         setLastError(null);
         ws.send(JSON.stringify({ type: "status.request" }));
+        ws.send(JSON.stringify({ type: "ports.list" }));
       };
 
       ws.onmessage = (event) => {
@@ -171,6 +174,14 @@ export function useSerialBridge({
               setConnectionState("device_disconnected");
             } else {
               setConnectionState("ready");
+            }
+          } else if (msg.type === "ports.update" && msg.payload) {
+            const portsPayload = msg.payload as {
+              ports?: SerialPortInfo[];
+              current_port?: string;
+            };
+            if (Array.isArray(portsPayload.ports)) {
+              setAvailablePorts(portsPayload.ports);
             }
           } else if (msg.type === "measurement.received" && msg.payload) {
             if (!isSerialMeasurement(msg.payload)) {
@@ -279,9 +290,26 @@ export function useSerialBridge({
     }
   }, [status?.simulation_mode]);
 
+  const refreshPorts = useCallback(() => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "ports.list" }));
+    }
+  }, []);
+
+  const selectPort = useCallback((port: string) => {
+    const trimmed = port.trim();
+    if (!trimmed) return;
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({ type: "port.select", payload: { port: trimmed } }),
+      );
+    }
+  }, []);
+
   return {
     connectionState: effectiveConnectionState,
     status: effectiveStatus,
+    availablePorts,
     lastMeasurement,
     lastError,
     hasToken: Boolean(token),
@@ -291,5 +319,7 @@ export function useSerialBridge({
     disconnect,
     reconnect,
     triggerSimulation,
+    refreshPorts,
+    selectPort,
   };
 }

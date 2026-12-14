@@ -126,6 +126,18 @@
   .field-input.error { border-color: #EF4444; }
   .field-input.error:focus { box-shadow: 0 0 0 2px rgba(239,68,68,0.2); }
 
+  .login-input {
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .login-input::placeholder {
+    color: var(--login-placeholder);
+  }
+  .login-input:focus {
+    outline: none;
+    border-color: var(--brand-accent2);
+    box-shadow: 0 0 0 3px rgba(255, 112, 19, 0.15);
+  }
+
   /* Force select options to be visible */
   select.input-theme option, select.field-input option {
     background-color: var(--bg-panel);

@@ -4,8 +4,18 @@ import React from "react";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, X } from "lucide-react";
-import type { GridSchema, GridColumn } from "@/types/calibration";
+import type {
+  GridSchema,
+  GridColumn,
+  InstrumentTolerance,
+} from "@/types/calibration";
 import { parseReadings } from "@/lib/gridReadings";
+import {
+  getAvailableFunctions,
+  getRangesForFunction,
+  resolveToleranceForPoint,
+  formatToleranceSpec,
+} from "@/lib/toleranceResolver";
 
 export type GridData = Record<number, Record<string, string>>;
 
@@ -21,6 +31,7 @@ interface DynamicGridProps {
     range_min: number | null;
     range_max: number | null;
   };
+  instrumentTolerances?: InstrumentTolerance[];
   /** Grid completa marcada como "No aplica" (ej. el vernier no tiene sonda de
    * profundidad, o esa función no se calibró en esta sesión). Cuando está
    * activa, no se exige llenar la tabla y se documenta explícitamente en el
@@ -199,6 +210,13 @@ function TransposedMatrix({
 }) {
   const { columns, rows_config, settings } = grid;
   const isDynamic = rows_config?.dynamic ?? false;
+  const allowAddPoints = rows_config?.allow_add_points ?? false;
+  const canManagePoints = isDynamic || allowAddPoints;
+  const basePointCount =
+    rows_config?.fixed_rows && rows_config.fixed_rows > 0
+      ? rows_config.fixed_rows
+      : 1;
+  const minPoints = Math.max(1, basePointCount);
   const maxReps = settings?.max_iterations || 15;
   const minReps = Math.max(3, settings?.min_iterations || 3);
 
@@ -223,7 +241,7 @@ function TransposedMatrix({
     if (Object.keys(data).length > 0) return;
     const emptyReps = Array(minReps).fill("").join(",");
     const init: GridData = {};
-    const n = isDynamic ? 1 : rows_config?.fixed_rows || 1;
+    const n = basePointCount;
     for (let i = 0; i < n; i++) {
       init[i] = {};
       for (const hc of headerCols) init[i][hc.key] = "";
@@ -233,7 +251,7 @@ function TransposedMatrix({
   }, [
     data,
     minReps,
-    isDynamic,
+    basePointCount,
     rows_config,
     headerCols,
     arrayCols,
@@ -325,7 +343,7 @@ function TransposedMatrix({
   };
 
   const removePoint = (ptIdx: number) => {
-    if (pts.length <= 1) return;
+    if (pts.length <= minPoints) return;
     const nd: GridData = {};
     let ni = 0;
     for (const k of pts) {
@@ -374,7 +392,7 @@ function TransposedMatrix({
             <Plus size={10} /> Repetición
           </button>
         )}
-        {isDynamic && (
+        {canManagePoints && (
           <button
             onClick={addPoint}
             className="h-7 px-2.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-colors"
@@ -442,7 +460,7 @@ function TransposedMatrix({
                     width: colW,
                   }}
                 >
-                  {isDynamic && pts.length > 1 && (
+                  {canManagePoints && pts.length > minPoints && (
                     <button
                       onClick={() => removePoint(ptIdx)}
                       className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] opacity-0 group-hover:opacity-70 hover:opacity-100 transition-opacity z-10"
@@ -730,13 +748,20 @@ function StandardGrid({
   data,
   onChange,
   validationErrors,
+  instrumentTolerances,
 }: {
   grid: GridSchema;
   data: GridData;
   onChange: (gridId: string, data: GridData) => void;
   validationErrors?: Set<string>;
+  instrumentTolerances?: InstrumentTolerance[];
 }) {
   const { columns, rows_config, settings } = grid;
+  const hasIndividualTolerances =
+    grid.type === "custom_function_grid" &&
+    Array.isArray(instrumentTolerances) &&
+    instrumentTolerances.length > 0;
+  const [activeRowIdx, setActiveRowIdx] = useState(0);
   const isDynamic = rows_config?.dynamic ?? false;
   const fixedRows = rows_config?.fixed_rows ?? null;
   const rowLabels = rows_config?.row_labels ?? null;
@@ -771,8 +796,18 @@ function StandardGrid({
   }, [rowCount, data, columns, grid.id, minIter, onChange, rowLabels]);
 
   const update = (rowIdx: number, colKey: string, val: string) => {
+    setActiveRowIdx(rowIdx);
     const currentRow = data[rowIdx] || {};
     const updatedRow = { ...currentRow, [colKey]: val };
+
+    // Al cambiar función en modo tolerancias individuales, si el rango anterior
+    // no existe para la nueva función, limpiarlo para evitar combinaciones inválidas.
+    if (hasIndividualTolerances && colKey === "function" && currentRow["range"]) {
+      const nextRanges = getRangesForFunction(instrumentTolerances!, val);
+      if (!nextRanges.some((r) => r.toLowerCase() === currentRow["range"].trim().toLowerCase())) {
+        updatedRow["range"] = "";
+      }
+    }
 
     // ── Auto-populate standard_length_mm from nominal_length_mm ──────────────
     // When the technician sets the nominal length for a row and standard_length_mm
@@ -864,9 +899,72 @@ function StandardGrid({
   };
 
   const curRows = Object.keys(data).length || rowCount;
+  const safeActiveIdx = activeRowIdx < curRows ? activeRowIdx : 0;
+  const activeRow = data[safeActiveIdx] || {};
+  const activeFn = activeRow["function"] || "";
+  const activeRange = activeRow["range"] || "";
+  const activeSpec = hasIndividualTolerances
+    ? resolveToleranceForPoint(instrumentTolerances, activeFn, activeRange, {
+        ac_frequency: activeRow["ac_frequency"]
+          ? Number(activeRow["ac_frequency"])
+          : null,
+      })
+    : null;
 
   return (
     <div className="flex flex-col gap-2 w-full">
+      {hasIndividualTolerances && (
+        <div
+          className="rounded-md px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+          style={{
+            backgroundColor:
+              activeFn && activeRange && !activeSpec
+                ? "#F59E0B12"
+                : "var(--bg-app)",
+            border:
+              activeFn && activeRange && !activeSpec
+                ? "1px solid #F59E0B45"
+                : "1px solid var(--border-color)",
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-4">
+            <div>
+              <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">
+                Función (Pto {safeActiveIdx + 1})
+              </span>
+              <span className="font-mono font-semibold text-[var(--text-main)]">
+                {activeFn || "Sin seleccionar"}
+              </span>
+            </div>
+            <div>
+              <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">
+                Rango seleccionado
+              </span>
+              <span className="font-mono font-semibold text-[var(--text-main)]">
+                {activeRange || "Sin seleccionar"}
+              </span>
+            </div>
+            <div>
+              <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">
+                Tolerancia aplicable
+              </span>
+              {activeSpec ? (
+                <span className="font-mono font-bold text-emerald-500">
+                  {formatToleranceSpec(activeSpec)}
+                </span>
+              ) : activeFn && activeRange ? (
+                <span className="font-medium text-amber-500">
+                  Sin especificación configurada para esta combinación — no se evaluará conformidad
+                </span>
+              ) : (
+                <span className="text-[var(--text-muted)]">
+                  Selecciona función y rango para visualizar la tolerancia
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       {isDynamic && (
         <div className="flex justify-end">
           <button
@@ -933,6 +1031,17 @@ function StandardGrid({
                   </div>
                 </th>
               ))}
+              {hasIndividualTolerances && (
+                <th
+                  className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider th-theme whitespace-nowrap"
+                  style={{
+                    borderBottom: "1px solid var(--border-color)",
+                    borderRight: "1px solid var(--border-color)",
+                  }}
+                >
+                  Tolerancia
+                </th>
+              )}
               {isDynamic && (
                 <th
                   className="w-8 th-theme"
@@ -1015,6 +1124,15 @@ function StandardGrid({
                       }
 
                       if (col.type === "select" && col.options) {
+                        const selectOptions =
+                          hasIndividualTolerances && col.key === "function"
+                            ? Array.from(
+                                new Set([
+                                  ...getAvailableFunctions(instrumentTolerances!),
+                                  ...col.options,
+                                ]),
+                              )
+                            : col.options;
                         return (
                           <td
                             key={col.key}
@@ -1032,7 +1150,7 @@ function StandardGrid({
                               className="w-full h-7 px-1 bg-transparent text-[11px] input-theme rounded"
                             >
                               <option value="">—</option>
-                              {col.options.map((o: string) => (
+                              {selectOptions.map((o: string) => (
                                 <option key={o} value={o}>
                                   {o}
                                 </option>
@@ -1040,6 +1158,49 @@ function StandardGrid({
                             </select>
                           </td>
                         );
+                      }
+
+                      if (hasIndividualTolerances && col.key === "range") {
+                        const fnRanges = getRangesForFunction(
+                          instrumentTolerances!,
+                          rowData["function"],
+                        );
+                        if (fnRanges.length > 0) {
+                          const currentRange = rowData[col.key] || "";
+                          const rangeOptions =
+                            currentRange &&
+                            !fnRanges.some(
+                              (r) =>
+                                r.toLowerCase() === currentRange.toLowerCase(),
+                            )
+                              ? [currentRange, ...fnRanges]
+                              : fnRanges;
+                          return (
+                            <td
+                              key={col.key}
+                              className="px-2 py-1"
+                              style={{
+                                borderRight: "1px solid var(--border-color)",
+                                borderBottom: "1px solid var(--border-color)",
+                              }}
+                            >
+                              <select
+                                value={currentRange}
+                                onChange={(e) =>
+                                  update(rIdx, col.key, e.target.value)
+                                }
+                                className={`w-full h-7 px-1 bg-transparent text-[11px] font-mono input-theme rounded ${hasError ? "ring-1 ring-red-500" : ""}`}
+                              >
+                                <option value="">— Rango —</option>
+                                {rangeOptions.map((r) => (
+                                  <option key={r} value={r}>
+                                    {r}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                          );
+                        }
                       }
 
                       if (col.type === "number_array") {
@@ -1141,6 +1302,44 @@ function StandardGrid({
                         </td>
                       );
                     })}
+                    {hasIndividualTolerances && (() => {
+                      const rowSpec = resolveToleranceForPoint(
+                        instrumentTolerances,
+                        rowData["function"],
+                        rowData["range"],
+                        {
+                          ac_frequency: rowData["ac_frequency"]
+                            ? Number(rowData["ac_frequency"])
+                            : null,
+                        },
+                      );
+                      return (
+                        <td
+                          className="px-3 py-1 whitespace-nowrap"
+                          style={{
+                            borderRight: "1px solid var(--border-color)",
+                            borderBottom: "1px solid var(--border-color)",
+                          }}
+                        >
+                          {rowSpec ? (
+                            <span className="text-[11px] font-mono font-semibold text-emerald-500">
+                              {formatToleranceSpec(rowSpec)}
+                            </span>
+                          ) : rowData["function"] && rowData["range"] ? (
+                            <span
+                              className="text-[10px] font-medium text-amber-500"
+                              title="No hay tolerancia configurada para esta combinación"
+                            >
+                              Sin especificación
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-[var(--text-muted)]">
+                              —
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })()}
                     {isDynamic && (
                       <td
                         className="px-1 py-1 text-center"
@@ -1427,6 +1626,7 @@ export default React.memo(function DynamicGrid({
   data,
   onChange,
   validationErrors,
+  instrumentTolerances,
   notApplicable,
   onToggleNotApplicable,
   activeSerialCell,
@@ -1525,6 +1725,7 @@ export default React.memo(function DynamicGrid({
           data={data}
           onChange={onChange}
           validationErrors={validationErrors}
+          instrumentTolerances={instrumentTolerances}
         />
       )}
 

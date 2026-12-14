@@ -26,6 +26,11 @@ import type { Instrument, Standard } from "@/types/calibration";
 import { isSameCategory } from "@/lib/categoryUtils";
 import { DataTable } from "@/components/ui/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
+import InstrumentTolerancesSection, {
+  toDraftRows,
+  validateAndSerializeTolerances,
+  type ToleranceDraftRow,
+} from "@/components/instruments/InstrumentTolerancesSection";
 
 /* ─── Constants ──────────────────────────────────────────── */
 import { C } from "@/lib/colors";
@@ -744,6 +749,12 @@ function InstrumentModal({
   const [extras, setExtras] = useState<Record<string, unknown>>(
     () => (instrument?.metadata as Record<string, unknown> | undefined) ?? {},
   );
+  const [toleranceRows, setToleranceRows] = useState<ToleranceDraftRow[]>(() =>
+    toDraftRows(instrument?.tolerances),
+  );
+  const [toleranceRowErrors, setToleranceRowErrors] = useState<
+    Record<number, string>
+  >({});
 
   // Whenever the selected type changes (or on first render with an editType), seed
   // `extras` with default values for every declared extra. This guarantees that the
@@ -777,6 +788,7 @@ function InstrumentModal({
   }, [selectedType, autoCode, isEdit, setValue]);
 
   const selectedUnit = useWatch({ control, name: "unit" });
+  const selectedCategory = useWatch({ control, name: "category" });
   const today = new Date().toISOString().slice(0, 10);
   const fmtExpiry = (raw: string | null | undefined) => {
     const d = raw?.slice(0, 10);
@@ -818,10 +830,20 @@ function InstrumentModal({
     }));
 
   const onSubmit = async (data: InstrumentForm) => {
+    const { tolerances, errors: tolErrors } =
+      validateAndSerializeTolerances(toleranceRows);
+    if (Object.keys(tolErrors).length > 0) {
+      setToleranceRowErrors(tolErrors);
+      toast.error("Revisa las especificaciones de tolerancia antes de guardar.");
+      return;
+    }
+    setToleranceRowErrors({});
+
     try {
       const payload = {
         ...data,
         metadata: Object.keys(extras).length > 0 ? extras : null,
+        tolerances,
       };
       if (isEdit) {
         await api.put(`/instruments/${instrument.id}`, payload);
@@ -1147,21 +1169,27 @@ function InstrumentModal({
                     <Field
                       label="EMP — Error Máximo Permisible"
                       error={errors.emp?.message}
-                      hint="Regla ISO: |Error| + U ≤ EMP. En la misma unidad del instrumento."
+                      hint={
+                        selectedCategory === "torque"
+                          ? "Regla ISO 6789: |Error| + U ≤ EMP. Expresado en % del valor nominal por punto (ej. 4 para ±4%)."
+                          : "Regla ISO: |Error| + U ≤ EMP. En la misma unidad del instrumento."
+                      }
                     >
                       <div className="relative">
                         <input
                           {...register("emp")}
                           type="number"
                           step="any"
-                          placeholder="0.05"
+                          placeholder={
+                            selectedCategory === "torque" ? "4" : "0.05"
+                          }
                           className="field-input font-mono pr-12"
                         />
                         <span
                           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] pointer-events-none"
                           style={{ color: "var(--text-muted)" }}
                         >
-                          {selectedUnit}
+                          {selectedCategory === "torque" ? "%" : selectedUnit}
                         </span>
                       </div>
                     </Field>
@@ -1190,6 +1218,23 @@ function InstrumentModal({
                     </Field>
                   </div>
                 </Section>
+
+                <InstrumentTolerancesSection
+                  rows={toleranceRows}
+                  onChange={(next) => {
+                    setToleranceRows(next);
+                    if (Object.keys(toleranceRowErrors).length > 0) {
+                      setToleranceRowErrors({});
+                    }
+                  }}
+                  defaultUnit={selectedUnit || ""}
+                  isElectrical={
+                    selectedCategory === "electrical" ||
+                    selectedCategory === "electricidad" ||
+                    selectedType?.code === "EL-001"
+                  }
+                  rowErrors={toleranceRowErrors}
+                />
 
                 {selectedType && selectedType.extras.length > 0 && (
                   <Section

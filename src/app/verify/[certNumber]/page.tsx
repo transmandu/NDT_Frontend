@@ -181,9 +181,11 @@ export default async function VerifyPage({
             <Field
               label="EMP"
               value={
-                instrument?.emp != null
-                  ? `${instrument?.emp} ${instrument?.unit}`
-                  : "No especificado"
+                results?.some((r) => r.tolerance_label)
+                  ? "Individual por función y rango"
+                  : instrument?.emp != null
+                    ? `${instrument?.emp} ${instrument?.emp_unit ?? instrument?.unit}`
+                    : "No especificado"
               }
             />
           </Grid2>
@@ -296,7 +298,20 @@ export default async function VerifyPage({
                     <Td>{fmt(r.error, 5)}</Td>
                     <Td>{fmt(r.correction, 5)}</Td>
                     <Td bold>±{fmt(r.expanded_u, 5)}</Td>
-                    <Td>{r.emp != null ? fmt(r.emp) : "—"}</Td>
+                    <Td>
+                      {r.emp != null ? (
+                        <div>
+                          <span>{fmt(r.emp)}</span>
+                          {r.tolerance_label && (
+                            <span className="block text-[10px] text-neutral-500">
+                              {r.tolerance_label}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        "—"
+                      )}
+                    </Td>
                     <Td>{r.unit}</Td>
                     <Td bold mono>
                       {r.conforms === true

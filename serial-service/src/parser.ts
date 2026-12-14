@@ -7,16 +7,21 @@ import crypto from 'node:crypto';
  *    0x02 STX | 0x91 control propietario | 0x42 'B' | 0x20 espacio
  *    Ej.: 02 91 42 20 32 35 39 30 0D => "2590"
  *
- * 2) Equipo real (primer contacto Windows, COM3, 9600 8N1):
+ * 2) Equipo real (rango 300 N·m, COM3/COM5, 9600 8N1):
  *    0x02 STX | 0x92 control/modo propietario | 0xD0 estado/modo
- *    Ej.: 02 92 D0 32 38 35 34 30 0D => "28540"
+ *    Ej.: 02 92 D0 32 38 35 34 30 0D => "28540" (factor 0.01 => 285.40 N·m)
  *
- * Los bytes entre STX y el payload numérico varían según modo/canal del
+ * 3) Equipo real (rango 3000 N·m, COM5, 9600 8N1):
+ *    0x02 STX | 0x91 control | 0xC2 estado/rango | 0x20 espacio
+ *    Ej.: 02 91 C2 20 33 32 33 31 0D => "3231" (factor 0.1 => 323.1 N·m)
+ *
+ * Los bytes entre STX y el payload numérico varían según modo/canal/rango del
  * comprobador y no forman parte del valor metrológico. Solo se aceptan
  * prefijos conocidos para no relajar la detección de tramas corruptas.
  */
 export const EXPECTED_PREFIXES: readonly Buffer[] = [
   Buffer.from([0x02, 0x91, 0x42, 0x20]),
+  Buffer.from([0x02, 0x91, 0xc2, 0x20]),
   Buffer.from([0x02, 0x92, 0xd0]),
 ];
 
@@ -26,7 +31,7 @@ export const START_BYTE = 0x02;
 export const DEFAULT_TERMINATOR_BYTE = 0x0d; // CR
 const MAX_BUFFER_SIZE = 4096;
 const MAX_FRAME_LENGTH = 64; // prefijo + hasta 59 dígitos + terminador
-const STALE_PARTIAL_FRAME_MS = 5000;
+const STALE_PARTIAL_FRAME_MS = 60_000;
 
 function matchKnownPrefix(frame: Buffer): Buffer | null {
   for (const prefix of EXPECTED_PREFIXES) {
@@ -271,12 +276,12 @@ export class TorqueFrameParser {
       };
     }
 
-    // Extraer el campo numérico ASCII
+    // Extraer el campo numérico ASCII (el comprobador puede rellenar con espacios 0x20 a la izquierda)
     const valueBytes = frame.subarray(prefix.length, frame.length - 1);
-    const rawValue = valueBytes.toString('ascii');
+    const rawPaddedValue = valueBytes.toString('ascii');
 
-    // Solo dígitos ASCII (0x30-0x39). No se permiten espacios, letras ni signos no observados.
-    if (!/^[0-9]+$/.test(rawValue)) {
+    // Solo espacios ASCII iniciales opcionales seguidos de dígitos ASCII (0x30-0x39).
+    if (!/^ *[0-9]+$/.test(rawPaddedValue)) {
       return {
         invalid: {
           reason: 'non_numeric_ascii_payload',
@@ -285,6 +290,8 @@ export class TorqueFrameParser {
         },
       };
     }
+
+    const rawValue = rawPaddedValue.trimStart();
 
     const numericRawValue = Number(rawValue);
     if (!Number.isSafeInteger(numericRawValue)) {
