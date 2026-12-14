@@ -78,7 +78,7 @@ export default async function VerifyPage({
   const overallVerified =
     (urlHashMatches === true || urlHashMatches === null) &&
     storedMatches === true;
-  const isRevoked = cert?.status === "revoked" || cert?.status === "cancelled";
+  const isRevoked = ["revoked", "cancelled", "superseded"].includes(cert?.status ?? "");
 
   return (
     <div className="min-h-screen bg-(--bg-app)">
@@ -130,8 +130,7 @@ export default async function VerifyPage({
                 CERTIFICADO ANULADO / SIN VALIDEZ
               </div>
               <div className="text-[10px] text-(--text-muted) mt-0.5 font-semibold">
-                Este documento ha sido revocado por el laboratorio y carece de
-                validez técnica o legal.
+                Este certificado fue revocado/sustituido por el laboratorio y carece de validez vigente.
               </div>
             </div>
           </div>
