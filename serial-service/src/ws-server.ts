@@ -139,6 +139,9 @@ export class LocalWsServer {
       }
 
       this.wss.handleUpgrade(req, socket, head, (ws) => {
+        if ('setNoDelay' in socket && typeof socket.setNoDelay === 'function') {
+          socket.setNoDelay(true);
+        }
         this.wss.emit('connection', ws, req);
       });
     });

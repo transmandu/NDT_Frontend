@@ -115,6 +115,7 @@ export class SerialPortManager {
       rtscts: this.config.flowControl === 'rtscts',
       xon: this.config.flowControl === 'xonxoff',
       xoff: this.config.flowControl === 'xonxoff',
+      highWaterMark: 64,
       autoOpen: false,
     });
 
@@ -122,6 +123,18 @@ export class SerialPortManager {
 
     port.on('open', () => {
       this.backoffMs = INITIAL_BACKOFF_MS;
+      // Señalizar DTR/RTS activos cuando no hay control de flujo por hardware:
+      // muchos comprobadores RS-232 retienen la transmisión hasta ver RTS alto
+      // (o agotan un timeout interno antes de enviar).
+      if (this.config.flowControl === 'none') {
+        port.set({ dtr: true, rts: true }, (setErr) => {
+          if (setErr) {
+            this.logger.warn(`No se pudo activar DTR/RTS en ${targetPort}`, {
+              error: setErr.message,
+            });
+          }
+        });
+      }
       this.logger.info(`Puerto serial ${targetPort} abierto (${this.config.baudRate} ${this.config.dataBits}${this.config.parity}${this.config.stopBits})`);
       this.callbacks.onStatusChange(true, null);
     });

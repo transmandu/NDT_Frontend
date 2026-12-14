@@ -82,6 +82,11 @@ async function main(): Promise<void> {
   });
 
   const handleIncomingChunk = (chunk: Buffer, source: 'serial_port' | 'simulator'): void => {
+    logger.debug('Chunk serial recibido', {
+      bytes: chunk.length,
+      hex: chunk.toString('hex'),
+      source,
+    });
     const { frames, invalidFrames } = parser.push(chunk);
 
     for (const invalid of invalidFrames) {
