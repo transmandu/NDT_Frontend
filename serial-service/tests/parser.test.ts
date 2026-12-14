@@ -226,4 +226,46 @@ describe('TorqueFrameParser', () => {
     expect(res.invalidFrames).toHaveLength(1);
     expect(res.invalidFrames[0].reason).toBe('non_numeric_ascii_payload');
   });
+
+  it('parsea trama real 02 92 D0 con relleno de espacio ASCII a la izquierda ( 6257)', () => {
+    const parser = new TorqueFrameParser();
+    const frame = Buffer.from('0292d020363235370d', 'hex');
+
+    const res = parser.push(frame);
+
+    expect(res.invalidFrames).toHaveLength(0);
+    expect(res.frames).toHaveLength(1);
+    expect(res.frames[0].prefixHex).toBe('0292d0');
+    expect(res.frames[0].rawValue).toBe('6257');
+    expect(res.frames[0].numericRawValue).toBe(6257);
+  });
+
+  it('rechaza espacios internos, finales o payload compuesto solo por espacios', () => {
+    const parser = new TorqueFrameParser();
+    const internalSpace = Buffer.from('0292d0362035370d', 'hex'); // "6 57"
+    const trailingSpace = Buffer.from('0292d036323537200d', 'hex'); // "6257 "
+    const onlySpaces = Buffer.from('0292d0202020200d', 'hex'); // "    "
+
+    const res = parser.push(Buffer.concat([internalSpace, trailingSpace, onlySpaces]));
+
+    expect(res.frames).toHaveLength(0);
+    expect(res.invalidFrames).toHaveLength(3);
+    expect(res.invalidFrames.every((f) => f.reason === 'non_numeric_ascii_payload')).toBe(true);
+  });
+
+  it('parsea trama real 02 91 C2 20 (rango 3000 N·m, ej. 3231 y 3212)', () => {
+    const parser = new TorqueFrameParser();
+    const a = Buffer.from('0291c220333233310d', 'hex'); // 3231
+    const b = Buffer.from('0291c220333231320d', 'hex'); // 3212
+
+    const res = parser.push(Buffer.concat([a, b]));
+
+    expect(res.invalidFrames).toHaveLength(0);
+    expect(res.frames).toHaveLength(2);
+    expect(res.frames[0].prefixHex).toBe('0291c220');
+    expect(res.frames[0].rawValue).toBe('3231');
+    expect(res.frames[0].numericRawValue).toBe(3231);
+    expect(res.frames[1].rawValue).toBe('3212');
+    expect(res.frames[1].numericRawValue).toBe(3212);
+  });
 });

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { loadConfig } from './config';
 import { createLogger } from './logger';
 import { TorqueFrameParser } from './parser';
@@ -6,8 +8,31 @@ import { LocalWsServer } from './ws-server';
 import { SerialPortManager } from './serial';
 import { SerialCaptureSimulator } from './simulator';
 
+const SELECTED_PORT_FILE = path.resolve(process.cwd(), '.selected-port');
+
+function readSavedPort(): string | null {
+  try {
+    const raw = fs.readFileSync(SELECTED_PORT_FILE, 'utf8').trim();
+    return raw || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSelectedPort(port: string): void {
+  try {
+    fs.writeFileSync(SELECTED_PORT_FILE, `${port}\n`, 'utf8');
+  } catch {
+    // No bloquear el cambio de puerto si el filesystem es de solo lectura
+  }
+}
+
 async function main(): Promise<void> {
   const config = loadConfig();
+  const savedPort = readSavedPort();
+  if (savedPort) {
+    config.serial.port = savedPort;
+  }
   const logger = createLogger({
     level: config.logging.level,
     toFile: config.logging.toFile,
@@ -38,6 +63,21 @@ async function main(): Promise<void> {
   const wsServer = new LocalWsServer(config, logger, {
     onTriggerSimulation: () => {
       simulator?.triggerNext();
+    },
+    onListPorts: () => SerialPortManager.listPorts(),
+    onSelectPort: (port) => {
+      saveSelectedPort(port);
+      wsServer.updateStatus({ port, last_error: null });
+      if (serialManager) {
+        serialManager.setPort(port);
+      }
+      void SerialPortManager.listPorts()
+        .then((ports) => {
+          // Re-broadcast status so all connected clients see the new port
+          wsServer.updateStatus({ port });
+          void ports;
+        })
+        .catch(() => {});
     },
   });
 

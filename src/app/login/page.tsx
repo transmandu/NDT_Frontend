@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/authStore";
 import api from "@/lib/api";
-import { isAxiosError } from "axios";
+import { getApiError } from "@/lib/apiErrors";
 import { motion, useReducedMotion } from "framer-motion";
 import Image from "next/image";
 import { Eye, EyeOff, ShieldCheck, Sun, Moon } from "lucide-react";
@@ -109,10 +109,7 @@ function LoginContent() {
       setAuth(res.data.token, res.data.user);
       router.push("/dashboard");
     } catch (err: unknown) {
-      const msg = isAxiosError(err)
-        ? (err.response?.data?.message ?? "Credenciales inválidas")
-        : "Credenciales inválidas";
-      setError(msg);
+      setError(getApiError(err));
     } finally {
       setLoading(false);
     }
@@ -334,19 +331,6 @@ function LoginContent() {
         </motion.div>
       </div>
 
-      <style jsx>{`
-        .login-input {
-          transition: border-color 0.15s ease, box-shadow 0.15s ease;
-        }
-        .login-input::placeholder {
-          color: var(--login-placeholder);
-        }
-        .login-input:focus {
-          outline: none;
-          border-color: var(--brand-accent2);
-          box-shadow: 0 0 0 3px rgba(255, 112, 19, 0.15);
-        }
-      `}</style>
     </div>
   );
 }

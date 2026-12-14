@@ -87,8 +87,16 @@ function rebuildGridData(
   const result: Record<string, GridData> = {};
   for (const grid of grids) {
     const rows = rawPayload[grid.id];
-    if (!Array.isArray(rows) || rows.length === 0) continue;
+    if (!Array.isArray(rows)) continue;
+    if (rows.length === 0) continue;
     const gridData: GridData = {};
+    const indicesMap = rawPayload.__grid_row_indices as
+      | Record<string, number[]>
+      | undefined;
+    const originalIndices = Array.isArray(indicesMap?.[grid.id])
+      ? indicesMap[grid.id]
+      : null;
+
     rows.forEach((row: unknown, i: number) => {
       if (!row || typeof row !== "object") return;
       const r = row as RawPayloadRow;
@@ -98,30 +106,164 @@ function rebuildGridData(
         const val = r[col.key];
         if (val === undefined || val === null) continue;
         if (col.type === "number_array" && Array.isArray(val)) {
-          // [{reading: v}, ...] vs flat [v1, v2, ...]
           if (
             val.length > 0 &&
             typeof val[0] === "object" &&
             val[0] !== null &&
-            "reading" in val[0]
+            "reading" in (val[0] as Record<string, unknown>)
           ) {
             rowData[col.key] = (val as Array<{ reading?: number | string }>)
               .map((v) => String(v.reading ?? ""))
               .join(", ");
           } else {
-            rowData[col.key] = val.map(String).join(", ");
+            rowData[col.key] = val.map((v) => String(v)).join(", ");
           }
         } else if (typeof val === "number") {
           rowData[col.key] = String(val);
         } else if (typeof val === "string") {
           rowData[col.key] = val;
+        } else {
+          rowData[col.key] = String(val);
         }
       }
-      if (Object.keys(rowData).length > 0) gridData[i] = rowData;
+      if (Object.keys(rowData).length > 0) {
+        const idx =
+          originalIndices && Number.isInteger(originalIndices[i])
+            ? originalIndices[i]
+            : i;
+        gridData[idx] = rowData;
+      } else {
+        // If payload has the row but we couldn't map columns, still keep a marker row
+        // so at least the count is visible? No, better skip. But try to salvage readings.
+        const fallbackKeys = Object.keys(r).filter(
+          (k) => !k.startsWith("_") && k !== "position",
+        );
+        for (const fk of fallbackKeys) {
+          const fv = (r as Record<string, unknown>)[fk];
+          if (Array.isArray(fv)) {
+            if (
+              fv.length > 0 &&
+              typeof fv[0] === "object" &&
+              fv[0] !== null &&
+              "reading" in (fv[0] as Record<string, unknown>)
+            ) {
+              rowData[fk] = (fv as Array<{ reading?: number | string }>)
+                .map((v) => String(v.reading ?? ""))
+                .join(", ");
+            } else {
+              rowData[fk] = fv.map((v) => String(v)).join(", ");
+            }
+          } else if (typeof fv === "number" || typeof fv === "string") {
+            rowData[fk] = String(fv);
+          }
+        }
+        if (Object.keys(rowData).length > 0) {
+          const idx =
+            originalIndices && Number.isInteger(originalIndices[i])
+              ? originalIndices[i]
+              : i;
+          gridData[idx] = rowData;
+        }
+      }
     });
     if (Object.keys(gridData).length > 0) result[grid.id] = gridData;
   }
   return result;
+}
+
+/**
+ * Recovers serial readings that are present in `serial_traceability` but missing
+ * from the saved torque grid (e.g. a draft whose autosave lost the readings).
+ * The traceability log is the audit source of truth, so it is used to fill any
+ * point whose stored readings are empty/incomplete.
+ */
+function mergeSerialTraceIntoGridData(
+  recovered: Record<string, GridData>,
+  rawPayload: RawPayload,
+  grids: GridSchema[],
+): Record<string, GridData> {
+  const trace = (rawPayload as { serial_traceability?: unknown })
+    .serial_traceability;
+  if (!Array.isArray(trace) || trace.length === 0) return recovered;
+
+  const torqueGrid = grids.find((g) => g.id === "grid_torque_matrix");
+  if (!torqueGrid) return recovered;
+
+  const readingKey =
+    torqueGrid.columns.find((c) => c.type === "number_array")?.key ?? "readings";
+  const gridId = torqueGrid.id;
+  const gridData: GridData = { ...(recovered[gridId] ?? {}) };
+
+  const byPoint = new Map<number, SerialTraceabilityEntry[]>();
+  for (const raw of trace) {
+    const entry = raw as SerialTraceabilityEntry;
+    if (!entry || entry.status !== "accepted") continue;
+    const pointIndex = Number(entry.point_index);
+    if (!Number.isInteger(pointIndex) || pointIndex < 0) continue;
+    const bucket = byPoint.get(pointIndex) ?? [];
+    bucket.push(entry);
+    byPoint.set(pointIndex, bucket);
+  }
+
+  for (const [pointIndex, entries] of byPoint) {
+    entries.sort((a, b) =>
+      String(a.timestamp ?? "").localeCompare(String(b.timestamp ?? "")),
+    );
+
+    // Nominal associated with the dominant trace group (avoids mixing stale
+    // readings taken at a different nominal on the same point index).
+    const nominalCounts = new Map<string, number>();
+    for (const e of entries) {
+      const nominalValue = (e as { nominal_value?: string | number | null })
+        .nominal_value;
+      if (nominalValue === undefined || nominalValue === null) continue;
+      const n = String(nominalValue);
+      nominalCounts.set(n, (nominalCounts.get(n) ?? 0) + 1);
+    }
+    let dominantNominal = "";
+    let bestCount = 0;
+    for (const [n, c] of nominalCounts) {
+      if (c > bestCount) {
+        bestCount = c;
+        dominantNominal = n;
+      }
+    }
+
+    const groupEntries = dominantNominal
+      ? entries.filter(
+          (e) =>
+            String(
+              (e as { nominal_value?: string | number | null }).nominal_value ??
+                "",
+            ) === dominantNominal,
+        )
+      : entries;
+
+    const values = groupEntries
+      .map((e) => e.converted_value ?? e.measured_value)
+      .filter((v): v is number => typeof v === "number" && Number.isFinite(v))
+      .map((v) => String(v));
+    if (values.length === 0) continue;
+
+    const row: Record<string, string> = { ...(gridData[pointIndex] ?? {}) };
+    const existingCount = String(row[readingKey] ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s !== "" && !Number.isNaN(Number(s))).length;
+    if (existingCount >= values.length) continue; // already fully stored
+
+    const existingNominal = parseFloat(row["nominal_value"] ?? "");
+    if (
+      !(Number.isFinite(existingNominal) && existingNominal > 0) &&
+      dominantNominal
+    ) {
+      row["nominal_value"] = dominantNominal;
+    }
+    row[readingKey] = values.join(", ");
+    gridData[pointIndex] = row;
+  }
+
+  return { ...recovered, [gridId]: gridData };
 }
 
 export default function NewCalibrationPage() {
@@ -413,10 +555,13 @@ export default function NewCalibrationPage() {
           return;
         }
 
-        // Build environmental data: prefer raw_payload.metadata, fall back to session ambient fields
-        const meta: Record<string, string> = {
-          ...(session.raw_payload?.metadata ?? {}),
-        };
+        // Build environmental data: prefer raw_payload.metadata, fall back to session ambient fields.
+        // Normalize all values to string since environmentalData is Record<string, string>.
+        const rawMeta = session.raw_payload?.metadata ?? {};
+        const meta: Record<string, string> = {};
+        for (const [k, v] of Object.entries(rawMeta)) {
+          if (v !== undefined && v !== null) meta[k] = String(v);
+        }
         if (!meta.air_temperature && session.ambient_temperature != null)
           meta.air_temperature = String(session.ambient_temperature);
         if (!meta.humidity && session.ambient_humidity != null)
@@ -442,6 +587,9 @@ export default function NewCalibrationPage() {
 
         // Store raw_payload so grids can be rebuilt once the schema loads
         if (rawPayload) {
+          if (process.env.NODE_ENV !== "production") {
+            console.debug("[draft recovery] raw_payload", rawPayload);
+          }
           recoveryRawPayloadRef.current = rawPayload;
           setGridRecoveryTrigger((t) => t + 1);
         }
@@ -452,6 +600,22 @@ export default function NewCalibrationPage() {
         setSelectedInstrument(String(apiInstrumentId));
         setSelectedStandard(stds[0]?.id ? String(stds[0].id) : "");
         setSelectedStandard2(stds[1]?.id ? String(stds[1].id) : "");
+        setSelectedClient(session.client_id ? String(session.client_id) : "");
+        setSelectedLocation(
+          session.calibration_location_id
+            ? String(session.calibration_location_id)
+            : "",
+        );
+        setReceptionDate(
+          session.reception_date
+            ? String(session.reception_date).split("T")[0]
+            : "",
+        );
+        setTempFinal(
+          session.ambient_temperature_final != null
+            ? String(session.ambient_temperature_final)
+            : "",
+        );
         // Unidades de torque persistidas en el borrador (fallback a las
         // efectivas del backend para sesiones legacy).
         setReadingUnit(
@@ -486,10 +650,11 @@ export default function NewCalibrationPage() {
           `Borrador recuperado — Sesión #${sessionId}${rowMsg} (${hoursLeft}h restantes)`,
           { duration: 5500 },
         );
-        // Release the autosave block after grids have been repopulated
-        setTimeout(() => {
+        // If there is no rawPayload to rebuild into grids, release autosave immediately;
+        // otherwise the grid-recovery effect will release it once grids are populated.
+        if (!rawPayload) {
           isRecoveringRef.current = false;
-        }, 1500);
+        }
       })
       .catch(() => {
         // Session not found or network error — discard the stale reference
@@ -826,12 +991,22 @@ export default function NewCalibrationPage() {
     if (!recoveryRawPayloadRef.current || grids.length === 0) return;
     const rawPayload = recoveryRawPayloadRef.current;
     recoveryRawPayloadRef.current = null; // consume — only rebuild once
-    const recovered = rebuildGridData(rawPayload, grids);
-    if (Object.keys(recovered).length > 0) setGridDataMap(recovered);
+    const recovered = mergeSerialTraceIntoGridData(
+      rebuildGridData(rawPayload, grids),
+      rawPayload,
+      grids,
+    );
+    if (process.env.NODE_ENV !== "production") {
+      console.debug("[draft recovery] rebuilt gridDataMap", recovered);
+    }
+    // Replace completely to avoid mixing with stale/empty state
+    setGridDataMap(recovered);
 
     const notApplicable = rawPayload.not_applicable_functions;
     if (Array.isArray(notApplicable) && notApplicable.length > 0) {
       setNotApplicableGrids(new Set(notApplicable.map((f) => `grid_${f}`)));
+    } else {
+      setNotApplicableGrids(new Set());
     }
 
     const restoredTrace = (rawPayload as { serial_traceability?: unknown })
@@ -845,12 +1020,23 @@ export default function NewCalibrationPage() {
           converted_value: entry.converted_value ?? null,
         })),
       );
+    } else {
+      setSerialTraceability([]);
     }
+
+    // Grids have been populated from the server raw_payload; safe to re-enable autosave.
+    setTimeout(() => {
+      isRecoveringRef.current = false;
+    }, 100);
   }, [gridRecoveryTrigger, grids]);
 
   // ─── Grid data handler ───
   const handleGridChange = useCallback((gridId: string, data: GridData) => {
-    setGridDataMap((prev) => ({ ...prev, [gridId]: data }));
+    setGridDataMap((prev) => {
+      const next = { ...prev, [gridId]: data };
+      gridDataMapRef.current = next;
+      return next;
+    });
   }, []);
 
   // ─── Serial bridge measurement handler (torque only) ───
@@ -935,6 +1121,7 @@ export default function NewCalibrationPage() {
         instrumentUnit: selectedInst?.unit,
         rangeMin: selectedInst?.range_min,
         rangeMax: selectedInst?.range_max,
+        emp: selectedInst?.emp,
         nominalValue: targetRow.nominal_value,
         existingReading,
         allowReplace: replaceOccupied,
@@ -1013,7 +1200,9 @@ export default function NewCalibrationPage() {
   // nominal = nominal_capacity × %/100, expresado en la unidad de lectura.
   // La capacidad nominal es una especificación del instrumento y se declara en
   // su unidad nativa — por eso se convierte instrumento → lectura aquí.
-  // Solo rellena celdas vacías: nunca pisa lo que el técnico ya cargó.
+  // Si el operador cambia nominal_capacity en Paso 1, actualiza los nominales
+  // que seguían coincidiendo con el cálculo automático anterior (o estaban vacíos).
+  const lastAutoCapacityRef = useRef<number | null>(null);
   useEffect(() => {
     if (!isTorque || grids.length === 0) return;
     const capacity = parseFloat(environmentalData.nominal_capacity || "");
@@ -1021,6 +1210,9 @@ export default function NewCalibrationPage() {
     const from = tryParseTorqueUnit(selectedInst?.unit);
     const to = activeReadingUnit;
     if (!from || !to) return;
+
+    const prevAutoCapacity = lastAutoCapacityRef.current;
+    lastAutoCapacityRef.current = capacity;
 
     setGridDataMap((prev) => {
       let changed = false;
@@ -1032,7 +1224,25 @@ export default function NewCalibrationPage() {
         let gridChanged = false;
         percentages.forEach((pct, idx) => {
           const row = { ...(gridData[idx] ?? {}) };
-          if (row.nominal_value) return;
+          const existingNominal = parseFloat(row.nominal_value || "");
+          const prevAutoNominal =
+            prevAutoCapacity !== null
+              ? parseFloat(
+                  convertTorque((prevAutoCapacity * pct) / 100, from, to).toFixed(6),
+                )
+              : null;
+          const matchesPrevAuto =
+            prevAutoNominal !== null &&
+            Number.isFinite(existingNominal) &&
+            Math.abs(existingNominal - prevAutoNominal) < 1e-5;
+
+          if (
+            Number.isFinite(existingNominal) &&
+            existingNominal > 0 &&
+            !matchesPrevAuto
+          ) {
+            return;
+          }
           const nominal = convertTorque((capacity * pct) / 100, from, to);
           row.nominal_value = String(parseFloat(nominal.toFixed(6)));
           gridData[idx] = row;
@@ -1043,6 +1253,7 @@ export default function NewCalibrationPage() {
           changed = true;
         }
       }
+      if (changed) gridDataMapRef.current = next;
       return changed ? next : prev;
     });
   }, [
@@ -1478,7 +1689,20 @@ export default function NewCalibrationPage() {
         );
       }
 
+      const sessionBody = buildSessionBody();
       await api.put(`/calibration/sessions/${sessionId}`, {
+        client_id: sessionBody.client_id,
+        calibration_location_id: sessionBody.calibration_location_id,
+        ambient_temperature: sessionBody.ambient_temperature,
+        ambient_temperature_final: sessionBody.ambient_temperature_final,
+        ambient_temperature_uncertainty:
+          sessionBody.ambient_temperature_uncertainty,
+        ambient_humidity: sessionBody.ambient_humidity,
+        ambient_pressure: sessionBody.ambient_pressure,
+        observation: sessionBody.observation,
+        calibration_date: sessionBody.calibration_date,
+        reception_date: sessionBody.reception_date,
+        next_calibration_date: sessionBody.next_calibration_date,
         raw_payload: payload,
         ...(isTorque
           ? { reading_unit: readingUnit || null, report_unit: reportUnit || null }
@@ -1498,6 +1722,10 @@ export default function NewCalibrationPage() {
 
   // ─── Submit for calculation ───
   const handleSubmit = async () => {
+    if (isRecoveringRef.current) {
+      toast.error("Espera a que termine de cargar el borrador antes de procesar.");
+      return;
+    }
     if (!validateFields()) return;
 
     if (!isStrategyImplemented) {
@@ -2002,7 +2230,7 @@ export default function NewCalibrationPage() {
                     label="EMP"
                     value={
                       selectedInst.emp != null
-                        ? `± ${selectedInst.emp} ${selectedInst.unit}`
+                        ? `± ${selectedInst.emp} ${isTorque ? "%" : selectedInst.unit}`
                         : "—"
                     }
                   />
@@ -2911,6 +3139,9 @@ export default function NewCalibrationPage() {
                 <SerialBridgePanel
                   connectionState={serialBridge.connectionState}
                   status={serialBridge.status}
+                  availablePorts={serialBridge.availablePorts}
+                  onRefreshPorts={serialBridge.refreshPorts}
+                  onSelectPort={serialBridge.selectPort}
                   lastMeasurement={serialBridge.lastMeasurement}
                   lastError={serialBridge.lastError}
                   hasToken={serialBridge.hasToken}
@@ -3011,6 +3242,7 @@ export default function NewCalibrationPage() {
                             }
                           : undefined
                       }
+                      instrumentTolerances={selectedInst?.tolerances}
                     />
                   </div>
                 ))}

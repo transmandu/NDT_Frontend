@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { ServiceConfig } from './config';
 import type { Logger } from './logger';
 import type { NormalizedMeasurement } from './normalizer';
+import type { SerialPortInfo } from './serial';
 
 export interface SerialStatusPayload {
   service_connected: boolean;
@@ -23,6 +24,7 @@ export interface SerialStatusPayload {
 
 export type ServerOutboundMessage =
   | { type: 'status.update'; payload: SerialStatusPayload }
+  | { type: 'ports.update'; payload: { ports: SerialPortInfo[]; current_port: string } }
   | { type: 'measurement.received'; payload: NormalizedMeasurement }
   | {
       type: 'serial.error';
@@ -50,6 +52,7 @@ function safeTokenCompare(provided: string, expected: string): boolean {
 const MAX_INBOUND_MESSAGE_BYTES = 1024;
 const MIN_SIMULATION_TRIGGER_MS = 100;
 const HEARTBEAT_INTERVAL_MS = 30_000;
+const SAFE_PORT_REGEX = /^[A-Za-z0-9_./:-]{1,64}$/;
 
 export class LocalWsServer {
   private readonly httpServer: http.Server;
@@ -60,13 +63,21 @@ export class LocalWsServer {
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private currentStatus: SerialStatusPayload;
   private readonly onTriggerSimulation?: () => void;
+  private readonly onListPorts?: () => Promise<SerialPortInfo[]>;
+  private readonly onSelectPort?: (port: string) => void;
 
   constructor(
     private readonly config: ServiceConfig,
     private readonly logger: Logger,
-    options?: { onTriggerSimulation?: () => void }
+    options?: {
+      onTriggerSimulation?: () => void;
+      onListPorts?: () => Promise<SerialPortInfo[]>;
+      onSelectPort?: (port: string) => void;
+    }
   ) {
     this.onTriggerSimulation = options?.onTriggerSimulation;
+    this.onListPorts = options?.onListPorts;
+    this.onSelectPort = options?.onSelectPort;
     this.currentStatus = {
       service_connected: true,
       device_connected: false,
@@ -89,7 +100,7 @@ export class LocalWsServer {
       res.end(JSON.stringify({ error: 'Upgrade Required: use WebSocket' }));
     });
 
-    this.wss = new WebSocketServer({ noServer: true });
+    this.wss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
 
     this.httpServer.on('upgrade', (req, socket, head) => {
       const origin = req.headers.origin;
@@ -164,6 +175,40 @@ export class LocalWsServer {
 
         if (type === 'status.request') {
           this.sendTo(ws, { type: 'status.update', payload: this.currentStatus });
+        } else if (type === 'ports.list') {
+          void (this.onListPorts ? this.onListPorts() : Promise.resolve([]))
+            .then((ports) => {
+              this.sendTo(ws, {
+                type: 'ports.update',
+                payload: { ports, current_port: this.currentStatus.port },
+              });
+            })
+            .catch((err) => {
+              this.logger.warn('Error listando puertos seriales', {
+                error: err instanceof Error ? err.message : String(err),
+              });
+            });
+        } else if (type === 'port.select') {
+          const payloadObj =
+            parsed !== null && typeof parsed === 'object' && 'payload' in parsed
+              ? (parsed as { payload?: unknown }).payload
+              : undefined;
+          const requestedPort =
+            payloadObj !== null && typeof payloadObj === 'object' && 'port' in payloadObj
+              ? (payloadObj as { port?: unknown }).port
+              : undefined;
+          if (typeof requestedPort !== 'string' || !SAFE_PORT_REGEX.test(requestedPort.trim())) {
+            this.sendTo(ws, {
+              type: 'serial.error',
+              payload: {
+                code: 'INVALID_PORT',
+                message: 'Nombre de puerto serial inválido.',
+                timestamp: new Date().toISOString(),
+              },
+            });
+            return;
+          }
+          this.onSelectPort?.(requestedPort.trim());
         } else if (type === 'ping') {
           this.sendTo(ws, { type: 'pong', timestamp: new Date().toISOString() });
         } else if (type === 'simulation.trigger' && this.config.simulation.enabled) {

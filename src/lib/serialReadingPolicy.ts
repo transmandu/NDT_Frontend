@@ -14,6 +14,8 @@ export interface SerialReadingPolicyInput {
   instrumentUnit: string | null | undefined;
   rangeMin: number | null | undefined;
   rangeMax: number | null | undefined;
+  /** EMP del instrumento en % (para torque), usado como margen mínimo sobre el rango. */
+  emp?: number | null;
   nominalValue: string | number | null | undefined;
   existingReading: string | null | undefined;
   allowReplace: boolean;
@@ -39,6 +41,7 @@ export function canAcceptSerialReading(
     instrumentUnit,
     rangeMin,
     rangeMax,
+    emp,
     nominalValue,
     existingReading,
     allowReplace,
@@ -96,9 +99,21 @@ export function canAcceptSerialReading(
       };
     }
 
+    // En calibración (ISO 6789), el punto del 100% coincide con rangeMax y el
+    // instrumento tiene tolerancia ±EMP (y puede incluso estar fuera de tolerancia
+    // antes de ajuste), por lo que lecturas ligeramente por encima de rangeMax o
+    // por debajo de rangeMin son válidas. Se permite un margen de al menos 25%
+    // (o mayor si el EMP supera el 25%), manteniendo el bloqueo de basura gruesa.
+    const empRatio =
+      typeof emp === "number" && Number.isFinite(emp) && emp > 0
+        ? emp / 100
+        : 0;
+    const rangeMargin = Math.max(empRatio, 0.25);
+
     if (typeof rangeMin === "number" && Number.isFinite(rangeMin)) {
       const min = convertTorque(rangeMin, instrument, to);
-      if (value < min - 1e-9) {
+      const allowedMin = min > 0 ? min * (1 - rangeMargin) : -1e-9;
+      if (value < allowedMin - 1e-9) {
         return {
           accepted: false,
           reason: `Lectura ${value} ${to} por debajo del rango del instrumento (${min} ${to}).`,
@@ -107,7 +122,8 @@ export function canAcceptSerialReading(
     }
     if (typeof rangeMax === "number" && Number.isFinite(rangeMax)) {
       const max = convertTorque(rangeMax, instrument, to);
-      if (value > max + 1e-9) {
+      const allowedMax = max * (1 + rangeMargin);
+      if (value > allowedMax + 1e-9) {
         return {
           accepted: false,
           reason: `Lectura ${value} ${to} por encima del rango del instrumento (${max} ${to}).`,

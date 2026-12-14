@@ -302,13 +302,10 @@ export default function CalibrationReview({
     if (!isTorque || !instrumentUnit || !displayUnit || res === null) return res;
     return convertTorque(res, instrumentUnit, displayUnit);
   })();
-  // EMP is an instrument spec (native unit) → convert to the display unit so
-  // the conformity summary reads in the same unit as the displayed results.
-  const displayEmp = (() => {
-    const emp = session?.instrument?.emp ?? null;
-    if (!isTorque || !instrumentUnit || !displayUnit || emp === null) return emp;
-    return convertTorque(emp, instrumentUnit, displayUnit);
-  })();
+  // EMP is an instrument spec:
+  // - For torque (ISO 6789), EMP is stored as a percentage (%) of the nominal value per point.
+  // - For all other instruments, EMP is in the instrument's native unit.
+  const displayEmp = session?.instrument?.emp ?? null;
 
   const hasDetailedSources = allResults.some(
     (r) => (r.uncertainty_sources?.length ?? 0) > 0,
@@ -532,9 +529,12 @@ export default function CalibrationReview({
                 EMP (Instrumento)
               </p>
               <p className="text-xs font-medium font-mono">
-                {session.instrument?.emp != null
-                  ? `± ${session.instrument.emp} ${session.instrument.unit ?? ""}`
-                  : "—"}
+                {session.tolerances_snapshot &&
+                session.tolerances_snapshot.length > 0
+                  ? `Individual (${session.tolerances_snapshot.length} reglas)`
+                  : session.instrument?.emp != null
+                    ? `± ${session.instrument.emp} ${isTorque ? "%" : (session.instrument.unit ?? "")}`
+                    : "—"}
               </p>
             </div>
           </div>
@@ -824,6 +824,7 @@ export default function CalibrationReview({
                 <ConformityAssessment
                   results={displayResults}
                   emp={displayEmp}
+                  empIsPercent={isTorque}
                   unit={tableUnit}
                   resolution={tableResolution}
                 />
@@ -1395,12 +1396,14 @@ const VERDICT_STYLES: Record<
 function ConformityAssessment({
   results,
   emp,
+  empIsPercent = false,
   unit,
   resolution,
 }: {
   results: BudgetPointWithFunction[];
-  /** EMP already expressed in the display unit (it is an instrument spec in its native unit). */
+  /** EMP in the display unit, or in % of nominal value when empIsPercent is true. */
   emp: number | null;
+  empIsPercent?: boolean;
   unit: string;
   resolution: number | null;
 }) {
@@ -1408,17 +1411,31 @@ function ConformityAssessment({
 
   // The verdict is evaluated on the displayed (already converted) values. The
   // comparison |Error| + U ≤ EMP is scale-invariant because error, U and EMP
-  // are converted with the same exact factor, so this yields exactly the same
-  // verdict the backend froze in the calculation unit (ISO/IEC 17025 §7.8.6).
+  // (or nominal * emp / 100 when empIsPercent) scale with the exact same factor,
+  // yielding the exact same verdict the backend froze in the calculation unit.
+  const hasPerPointTolerances = results.some(
+    (r) => r.emp !== undefined || r.tolerance_label != null || r.tolerance_missing,
+  );
   const seenRowKeys = new Map<string, number>();
   const rows = results.map((r) => {
     const error = r.error;
     const U = r.expanded_uncertainty_mm ?? r.expanded_uncertainty;
-    const verdict = evaluateConformity(error, U, emp, r.conformity_statement);
+    const pointEmp =
+      r.emp !== undefined
+        ? r.emp
+        : emp != null && emp > 0
+          ? empIsPercent
+            ? r.nominal_value != null
+              ? Math.abs(r.nominal_value) * (emp / 100)
+              : null
+            : emp
+          : null;
+    const verdict = evaluateConformity(error, U, pointEmp, r.conformity_statement);
     return {
       point: r,
       error,
       U,
+      pointEmp,
       verdict,
       key: nextConformityRowKey(r, seenRowKeys),
     };
@@ -1447,9 +1464,13 @@ function ConformityAssessment({
       </h3>
       <p className="text-[10px] mb-3" style={{ color: "var(--text-muted)" }}>
         Criterio: |Error| + U ≤ EMP — ISO 17025 §7.8.6.
-        {emp != null && emp > 0
-          ? ` EMP = ± ${formatUncertainty(emp)} ${unit}.`
-          : " El instrumento no tiene EMP definido; no es posible declarar conformidad por punto."}
+        {hasPerPointTolerances
+          ? " Tolerancia evaluada individualmente por función y rango."
+          : emp != null && emp > 0
+            ? empIsPercent
+              ? ` EMP = ± ${emp} % del valor nominal.`
+              : ` EMP = ± ${formatUncertainty(emp)} ${unit}.`
+            : " El instrumento no tiene EMP definido; no es posible declarar conformidad por punto."}
       </p>
 
       <div className="flex flex-wrap gap-2 mb-3">
@@ -1532,9 +1553,20 @@ function ConformityAssessment({
                     {band !== undefined ? formatUncertainty(band) : "—"}
                   </td>
                   <td className="px-3 py-2 text-right font-mono">
-                    {emp != null && emp > 0
-                      ? `± ${formatUncertainty(emp)}`
-                      : "—"}
+                    {row.pointEmp != null && row.pointEmp > 0 ? (
+                      <div>
+                        <span>± {formatUncertainty(row.pointEmp)}</span>
+                        {row.point.tolerance_label && (
+                          <span className="block text-[9px] text-[var(--text-muted)]">
+                            {row.point.tolerance_label}
+                          </span>
+                        )}
+                      </div>
+                    ) : row.point.tolerance_missing ? (
+                      <span className="text-[10px] text-amber-500">Sin esp.</span>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="px-3 py-2 text-center">
                     <span

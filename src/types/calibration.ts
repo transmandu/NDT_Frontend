@@ -99,11 +99,14 @@ export interface BudgetPoint {
   correction?: number;
 
   /* Multimeter-specific */
-  range?: number;
+  range?: number | string;
   ac_frequency_hz?: number;
   offset_correction?: number;
   corrected_mean?: number;
   has_zero_reading?: boolean;
+  emp?: number | null;
+  tolerance_label?: string | null;
+  tolerance_missing?: boolean;
 
   /* Manometer-specific */
   mean_instrument_asc?: number;
@@ -196,6 +199,7 @@ export interface RowsConfig {
   row_labels?: string[] | null;
   nominal_values?: string | number[] | null;
   percentages?: number[];
+  allow_add_points?: boolean;
 }
 
 export interface GridSchema {
@@ -259,10 +263,28 @@ export interface CalibrationSession {
   calculated_results?: BudgetPreview & { unit?: string };
   final_results?: BudgetPreview & { unit?: string };
   raw_payload?: Record<string, unknown>;
+  tolerances_snapshot?: InstrumentTolerance[] | null;
   calibration_date?: string | null;
   next_calibration_date?: string | null;
   ambient_temperature_uncertainty?: number | null;
   certificate?: { id: number; [key: string]: unknown };
+}
+
+export type ToleranceType = "absolute" | "percent" | "combined";
+
+export interface InstrumentTolerance {
+  id?: number;
+  instrument_id?: number;
+  function: string;
+  range_value: string;
+  unit?: string | null;
+  tolerance_type: ToleranceType;
+  tolerance_value?: number | null;
+  tolerance_percent?: number | null;
+  digits?: number | null;
+  conditions?: Record<string, unknown> | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface Instrument {
@@ -284,6 +306,8 @@ export interface Instrument {
   status: string;
   /** Patrón "de fábrica" preferente para este instrumento (FK a `standards`). */
   factory_standard_id?: number | null;
+  /** Especificaciones individuales de tolerancia por función y rango. */
+  tolerances?: InstrumentTolerance[];
   /** Per-type extras (e.g. Vernier function toggles, multimeter mode). Free-form JSON. */
   metadata?: Record<string, unknown> | null;
 }
@@ -409,6 +433,13 @@ export type SerialConnectionState =
   | 'ready'
   | 'measurement_received'
   | 'error';
+
+export interface SerialPortInfo {
+  path: string;
+  manufacturer?: string;
+  friendlyName?: string;
+  serialNumber?: string;
+}
 
 export interface SerialServiceStatus {
   service_connected: boolean;

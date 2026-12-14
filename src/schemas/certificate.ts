@@ -6,6 +6,9 @@ export interface ResultRow {
     correction: number;
     expanded_u: number;
     emp: number | null;
+    tolerance_label?: string | null;
+    function?: string | null;
+    range?: string | null;
     conforms: boolean | null;
     unit: string;
 }
@@ -46,6 +49,7 @@ export interface VerificationResponse {
         resolution: string;
         unit: string;
         emp: number | null;
+        emp_unit?: string;
     };
     procedure?: {
         name: string;

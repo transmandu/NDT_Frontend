@@ -197,14 +197,20 @@ export function loadConfig(
 
   const logLevel = ((env.LOG_LEVEL ?? 'info').toLowerCase()) as LogLevel;
 
-  // El factor global aplica al prefijo histórico (02 91 42 20). El prefijo 02 92 D0
-  // se observó en equipo real con indicación 285.4 para raw 28540 => factor 0.01.
-  // Se marca provisional hasta documentar un acta específica para ese modo.
+  // El factor global aplica al prefijo histórico (02 91 42 20).
+  // - 02 92 D0: observado en equipo real (rango 300 N·m, raw 28540 => 285.40 N·m, factor 0.01).
+  // - 02 91 C2 20: observado en equipo real (rango 3000 N·m, raw 3231 => 323.1 N·m, factor 0.1).
+  // Se marcan provisionales hasta documentar un acta específica para cada modo/rango.
   const frameProfiles: Record<string, FrameMetrologyProfileConfig> = {
     '02914220': {
       scaleFactor,
       scaleFactorValidationId,
       scaleFactorProvisional,
+    },
+    '0291c220': {
+      scaleFactor: 0.1,
+      scaleFactorValidationId: 'PROVISIONAL-COM5-0291C220-2026-12-11',
+      scaleFactorProvisional: true,
     },
     '0292d0': {
       scaleFactor: 0.01,

@@ -15,6 +15,7 @@ import {
 import type {
   SerialConnectionState,
   SerialMeasurement,
+  SerialPortInfo,
   SerialServiceStatus,
 } from "@/types/calibration";
 import { convertTorque, tryParseTorqueUnit } from "@/lib/torqueUnits";
@@ -29,6 +30,9 @@ export interface TorquePointOption {
 interface SerialBridgePanelProps {
   connectionState: SerialConnectionState;
   status: SerialServiceStatus | null;
+  availablePorts?: SerialPortInfo[];
+  onRefreshPorts?: () => void;
+  onSelectPort?: (port: string) => void;
   lastMeasurement: SerialMeasurement | null;
   lastError: string | null;
   hasToken: boolean;
@@ -91,6 +95,9 @@ const STATE_BADGE: Record<
 export function SerialBridgePanel({
   connectionState,
   status,
+  availablePorts = [],
+  onRefreshPorts,
+  onSelectPort,
   lastMeasurement,
   lastError,
   hasToken,
@@ -231,7 +238,51 @@ export function SerialBridgePanel({
         </div>
 
         {/* Controles de conexión */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {status && !status.simulation_mode && onSelectPort && (
+            <div className="flex items-center gap-1">
+              <select
+                aria-label="Puerto serial COM"
+                value={status.port}
+                disabled={disabled}
+                onChange={(e) => onSelectPort(e.target.value)}
+                className="h-7 px-2 rounded text-[11px] font-mono input-theme"
+                title="Seleccionar puerto COM del comprobador"
+              >
+                {!availablePorts.some((p) => p.path === status.port) && (
+                  <option value={status.port}>
+                    {status.port} (no detectado)
+                  </option>
+                )}
+                {availablePorts.map((p) => (
+                  <option key={p.path} value={p.path}>
+                    {p.friendlyName
+                      ? `${p.path} — ${p.friendlyName}`
+                      : p.manufacturer
+                        ? `${p.path} (${p.manufacturer})`
+                        : p.path}
+                  </option>
+                ))}
+              </select>
+              {onRefreshPorts && (
+                <button
+                  type="button"
+                  onClick={onRefreshPorts}
+                  disabled={disabled}
+                  className="h-7 w-7 rounded flex items-center justify-center transition-colors"
+                  style={{
+                    border: "1px solid var(--border-color)",
+                    color: "var(--text-muted)",
+                    backgroundColor: "var(--bg-panel)",
+                  }}
+                  title="Actualizar lista de puertos COM"
+                >
+                  <RefreshCw size={11} />
+                </button>
+              )}
+            </div>
+          )}
+
           {status?.simulation_mode &&
             status.device_connected &&
             selectedPointIndex !== null &&
