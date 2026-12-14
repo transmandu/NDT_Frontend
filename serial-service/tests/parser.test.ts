@@ -268,4 +268,17 @@ describe('TorqueFrameParser', () => {
     expect(res.frames[1].rawValue).toBe('3212');
     expect(res.frames[1].numericRawValue).toBe(3212);
   });
+
+  it('parsea trama real 02 92 50 (ej. 14570)', () => {
+    const parser = new TorqueFrameParser();
+    const frame = Buffer.from('02925031343537300d', 'hex');
+
+    const res = parser.push(frame);
+
+    expect(res.invalidFrames).toHaveLength(0);
+    expect(res.frames).toHaveLength(1);
+    expect(res.frames[0].prefixHex).toBe('029250');
+    expect(res.frames[0].rawValue).toBe('14570');
+    expect(res.frames[0].numericRawValue).toBe(14570);
+  });
 });
