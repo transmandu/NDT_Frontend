@@ -31,10 +31,81 @@ import InstrumentTolerancesSection, {
   validateAndSerializeTolerances,
   type ToleranceDraftRow,
 } from "@/components/instruments/InstrumentTolerancesSection";
+import { EntitySelectorModal, type EntityField } from "@/components/calibration/EntitySelectorModal";
 
 /* ─── Constants ──────────────────────────────────────────── */
 import { C } from "@/lib/colors";
 const COLORS = { success: C.success, primary: C.primary, danger: C.danger };
+
+const STANDARD_SELECTOR_FIELDS: EntityField[] = [
+  { key: "internal_code", label: "Código Interno", required: true, createOnly: true, maxLength: 100 },
+  { key: "name", label: "Nombre del Patrón", required: true, maxLength: 255 },
+  { key: "brand", label: "Marca / Fabricante", required: true, maxLength: 255 },
+  { key: "model", label: "Modelo", required: true, maxLength: 255 },
+  { key: "material", label: "Material", maxLength: 255 },
+  { key: "serial_number", label: "Número de Serie", required: true, maxLength: 255 },
+  { key: "category", label: "Categoría", required: true, maxLength: 100 },
+  { key: "unit", label: "Unidad de Medida", required: true, maxLength: 50 },
+  { key: "resolution", label: "Resolución", type: "number", required: true },
+  { key: "uncertainty_u", label: "Incertidumbre U", type: "number", required: true },
+  { key: "k_factor", label: "Factor k", type: "number", required: true },
+  { key: "is_certified", label: "Patrón certificado", type: "checkbox" },
+  {
+    key: "certificate_number",
+    label: "N° de Certificado",
+    requiredWhen: (form) => form.is_certified === "true",
+  },
+  {
+    key: "calibration_date",
+    label: "Fecha de Calibración",
+    type: "date",
+    requiredWhen: (form) => form.is_certified === "true",
+  },
+  {
+    key: "expiry_date",
+    label: "Fecha de Vencimiento",
+    type: "date",
+    requiredWhen: (form) => form.is_certified === "true",
+  },
+  {
+    key: "calibrated_by_lab",
+    label: "Laboratorio Calibrador",
+    requiredWhen: (form) => form.is_certified === "true",
+  },
+  {
+    key: "grade",
+    label: "Grado ISO 3650",
+    type: "select",
+    options: [
+      { value: "0", label: "Grado 0" },
+      { value: "1", label: "Grado 1" },
+      { value: "2", label: "Grado 2" },
+      { value: "3", label: "Grado 3" },
+    ],
+  },
+  {
+    key: "oiml_class",
+    label: "Clase OIML",
+    type: "select",
+    options: ["E1", "E2", "F1", "F2", "M1", "M2", "M3"].map((value) => ({
+      value,
+      label: value,
+    })),
+  },
+  { key: "mass_density", label: "Densidad (kg/m³)", type: "number" },
+  { key: "drift_rate_per_year", label: "Deriva anual", type: "number" },
+  { key: "uncertainty_slope", label: "Pendiente de incertidumbre", type: "number" },
+  {
+    key: "uncertainty_slope_source",
+    label: "Origen de la pendiente",
+    type: "select",
+    options: [
+      { value: "certificate", label: "Certificado" },
+      { value: "grade_table", label: "Tabla de grado" },
+      { value: "manual_estimate", label: "Estimación manual" },
+    ],
+  },
+];
 
 const INSTRUMENT_TYPES = [
   {
@@ -696,6 +767,7 @@ function InstrumentModal({
   const [selectedType, setSelectedType] = useState<
     (typeof INSTRUMENT_TYPES)[number] | null
   >(editType);
+  const [showStandardSelector, setShowStandardSelector] = useState(false);
 
   const autoCode = useMemo(() => {
     if (!selectedType) return "";
@@ -805,12 +877,6 @@ function InstrumentModal({
   const matchingStandards = selectedType
     ? standards.filter((s) => isSameCategory(s.category, selectedType.category))
     : [];
-  const validStandards = matchingStandards.filter(
-    (s) => !isExpiredDate(s.expiry_date),
-  );
-  const expiredStandards = matchingStandards.filter((s) =>
-    isExpiredDate(s.expiry_date),
-  );
   const selectedStdId = useWatch({ control, name: "factory_standard_id" });
   const selectedStd = selectedStdId
     ? matchingStandards.find((s) => s.id === Number(selectedStdId))
@@ -828,6 +894,27 @@ function InstrumentModal({
       ...prev,
       factory_standard_humidity_id: id || undefined,
     }));
+
+  const standardInitialForm = useMemo(
+    () => ({
+      category: selectedType?.category ?? "",
+      unit: selectedType?.unit ?? "",
+      is_certified: "false",
+    }),
+    [selectedType],
+  );
+
+  const handleStandardCreated = async (created: Standard) => {
+    await qc.invalidateQueries({ queryKey: ["standards"] });
+    setValue("factory_standard_id", created.id, {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+  };
+
+  const handleStandardUpdated = async () => {
+    await qc.invalidateQueries({ queryKey: ["standards"] });
+  };
 
   const onSubmit = async (data: InstrumentForm) => {
     const { tolerances, errors: tolErrors } =
@@ -1354,29 +1441,20 @@ function InstrumentModal({
                         }
                         error={errors.factory_standard_id?.message}
                       >
-                        <select
-                          {...register("factory_standard_id")}
-                          className="field-input"
+                        <button
+                          type="button"
+                          onClick={() => setShowStandardSelector(true)}
+                          className="field-input flex items-center justify-between gap-2 text-left cursor-pointer"
                         >
-                          <option value="">— Ninguno / No aplica —</option>
-                          {validStandards.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.internal_code} — {s.name} · Vence:{" "}
-                              {fmtExpiry(s.expiry_date)} (U={s.uncertainty_u},
-                              k={s.k_factor})
-                            </option>
-                          ))}
-                          {expiredStandards.length > 0 && (
-                            <optgroup label="── VENCIDOS (no recomendado) ──">
-                              {expiredStandards.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  ⚠ {s.internal_code} — {s.name} · VENCIDO:{" "}
-                                  {fmtExpiry(s.expiry_date)}
-                                </option>
-                              ))}
-                            </optgroup>
-                          )}
-                        </select>
+                          <span className="truncate">
+                            {selectedStd
+                              ? `${selectedStd.internal_code} — ${selectedStd.name}`
+                              : "— Ninguno / No aplica —"}
+                          </span>
+                          <span className="text-[10px] shrink-0" style={{ color: COLORS.primary }}>
+                            Seleccionar
+                          </span>
+                        </button>
                       </Field>
                       {selectedIsExpired && (
                         <div
@@ -1485,7 +1563,46 @@ function InstrumentModal({
     </motion.div>
   );
 
-  return createPortal(modal, document.body);
+  return (
+    <>
+      {createPortal(modal, document.body)}
+      {showStandardSelector && (
+        <EntitySelectorModal
+          title="Patrón de Referencia"
+          items={matchingStandards}
+          selectedId={selectedStdId ?? null}
+          fields={STANDARD_SELECTOR_FIELDS}
+          endpoint="/standards"
+          responseKey="standard"
+          initialForm={standardInitialForm}
+          canManage
+          getLabel={(standard) =>
+            `${standard.internal_code} — ${standard.name}`
+          }
+          getSecondary={(standard) =>
+            [
+              standard.brand,
+              standard.model,
+              `Vence: ${fmtExpiry(standard.expiry_date)}`,
+              `U=${standard.uncertainty_u}, k=${standard.k_factor}`,
+              standard.is_expired ? "⚠ VENCIDO" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          }
+          onSelect={(standard) =>
+            setValue("factory_standard_id", standard.id, {
+              shouldValidate: true,
+              shouldDirty: true,
+            })
+          }
+          onCreated={handleStandardCreated}
+          onUpdated={handleStandardUpdated}
+          onClose={() => setShowStandardSelector(false)}
+        />
+      )}
+    </>
+  );
 }
 
 /* ─── Delete Confirm ─────────────────────────────────────── */
