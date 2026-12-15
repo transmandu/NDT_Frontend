@@ -38,9 +38,7 @@ import DynamicGrid, {
   type GridData,
 } from "@/components/calibration/DynamicGrid";
 import { SerialBridgePanel } from "@/components/calibration/SerialBridgePanel";
-import { AddClientModal } from "@/components/calibration/AddClientModal";
-import { AddCalibrationLocationModal } from "@/components/calibration/AddCalibrationLocationModal";
-import { AddCalibrationMethodModal } from "@/components/calibration/AddCalibrationMethodModal";
+import { EntitySelectorModal, type EntityField } from "@/components/calibration/EntitySelectorModal";
 import { isSameCategory } from "@/lib/categoryUtils";
 import { useSerialBridge } from "@/lib/useSerialBridge";
 import { canAcceptSerialReading } from "@/lib/serialReadingPolicy";
@@ -77,6 +75,58 @@ const READONLY_META_FIELDS = new Set([
 ]);
 
 const DRAFT_KEY = "ndt_active_draft";
+
+const CLIENT_SELECTOR_FIELDS: EntityField[] = [
+  { key: "company_name", label: "Nombre de la Empresa", required: true, maxLength: 255 },
+  { key: "tax_id", label: "RIF", maxLength: 50 },
+  { key: "contact_name", label: "Persona de Contacto", maxLength: 255 },
+  { key: "address", label: "Dirección" },
+  { key: "phone_1", label: "Teléfono", maxLength: 50 },
+  { key: "phone_2", label: "Teléfono 2", maxLength: 50 },
+  { key: "email", label: "Correo", type: "email", maxLength: 255 },
+];
+
+const LOCATION_SELECTOR_FIELDS: EntityField[] = [
+  { key: "name", label: "Nombre del Lugar", required: true, maxLength: 255 },
+  { key: "address", label: "Dirección", maxLength: 255 },
+];
+
+const METHOD_SELECTOR_FIELDS: EntityField[] = [
+  { key: "name", label: "Nombre del Método", required: true, maxLength: 255 },
+  { key: "description", label: "Descripción", maxLength: 1000 },
+];
+
+const INSTRUMENT_SELECTOR_FIELDS: EntityField[] = [
+  { key: "internal_code", label: "Código Interno", required: true, maxLength: 100 },
+  { key: "name", label: "Nombre", required: true, maxLength: 255 },
+  { key: "brand", label: "Marca", required: true, maxLength: 255 },
+  { key: "model", label: "Modelo", required: true, maxLength: 255 },
+  { key: "serial_number", label: "Número de Serie", required: true, maxLength: 255 },
+  { key: "category", label: "Categoría", required: true, maxLength: 100 },
+  { key: "unit", label: "Unidad", required: true, maxLength: 50 },
+  { key: "resolution", label: "Resolución", type: "number", required: true },
+  { key: "range_min", label: "Rango mínimo", type: "number" },
+  { key: "range_max", label: "Rango máximo", type: "number" },
+];
+
+const STANDARD_SELECTOR_FIELDS: EntityField[] = [
+  { key: "internal_code", label: "Código Interno", required: true, createOnly: true, maxLength: 100 },
+  { key: "name", label: "Nombre del Patrón", required: true, maxLength: 255 },
+  { key: "brand", label: "Marca / Fabricante", required: true, maxLength: 255 },
+  { key: "model", label: "Modelo", required: true, maxLength: 255 },
+  { key: "serial_number", label: "Número de Serie", required: true, maxLength: 255 },
+  { key: "category", label: "Categoría", required: true, maxLength: 100 },
+  { key: "unit", label: "Unidad de Medida", required: true, maxLength: 50 },
+  { key: "resolution", label: "Resolución", type: "number", required: true },
+  { key: "uncertainty_u", label: "Incertidumbre U", type: "number", required: true },
+  { key: "k_factor", label: "Factor k", type: "number", required: true },
+  { key: "is_certified", label: "Patrón certificado", type: "checkbox" },
+  { key: "certificate_number", label: "N° de Certificado", requiredWhen: (form) => form.is_certified === "true" },
+  { key: "calibration_date", label: "Fecha de Calibración", type: "date", requiredWhen: (form) => form.is_certified === "true" },
+  { key: "expiry_date", label: "Fecha de Vencimiento", type: "date", requiredWhen: (form) => form.is_certified === "true" },
+  { key: "calibrated_by_lab", label: "Laboratorio Calibrador", requiredWhen: (form) => form.is_certified === "true" },
+  { key: "oiml_class", label: "Clase OIML", type: "select", options: ["E1","E2","F1","F2","M1","M2","M3"].map((value) => ({value, label: value})) },
+];
 
 /**
  * Reconstructs the form's GridData map from a server raw_payload.
@@ -338,26 +388,62 @@ export default function NewCalibrationPage() {
   const [selectedMethod, setSelectedMethod] = useState("");
   const [receptionDate, setReceptionDate] = useState("");
   const [tempFinal, setTempFinal] = useState("");
-  const [showAddClient, setShowAddClient] = useState(false);
-  const [showAddLocation, setShowAddLocation] = useState(false);
-  const [showAddMethod, setShowAddMethod] = useState(false);
+  const [showClientSelector, setShowClientSelector] = useState(false);
+  const [showLocationSelector, setShowLocationSelector] = useState(false);
+  const [showMethodSelector, setShowMethodSelector] = useState(false);
+  const [showInstrumentSelector, setShowInstrumentSelector] = useState(false);
+  const [showStandardSelector, setShowStandardSelector] = useState(false);
+  const [showHumidityStandardSelector, setShowHumidityStandardSelector] = useState(false);
 
   const handleClientCreated = async (created: Client) => {
     await queryClient.invalidateQueries({ queryKey: ["clients"] });
     setSelectedClient(String(created.id));
-    setShowAddClient(false);
   };
 
   const handleLocationCreated = async (created: CalibrationLocation) => {
     await queryClient.invalidateQueries({ queryKey: ["calibrationLocations"] });
     setSelectedLocation(String(created.id));
-    setShowAddLocation(false);
+  };
+
+  const handleClientUpdated = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["clients"] });
+  };
+
+  const handleLocationUpdated = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["calibrationLocations"] });
+  };
+
+  const handleMethodUpdated = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["calibrationMethods"] });
+  };
+
+  const handleInstrumentCreated = async (created: Instrument) => {
+    await queryClient.invalidateQueries({ queryKey: ["instruments"] });
+    setSelectedInstrument(String(created.id));
+    setBudgetResult(null);
+  };
+
+  const handleInstrumentUpdated = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["instruments"] });
+  };
+
+  const handleStandardCreated = async (created: Standard) => {
+    await queryClient.invalidateQueries({ queryKey: ["standards"] });
+    setSelectedStandard(String(created.id));
+  };
+
+  const handleStandardUpdated = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["standards"] });
+  };
+
+  const handleHumidityStandardCreated = async (created: Standard) => {
+    await queryClient.invalidateQueries({ queryKey: ["standards"] });
+    setSelectedStandard2(String(created.id));
   };
 
   const handleMethodCreated = async (created: CalibrationMethod) => {
     await queryClient.invalidateQueries({ queryKey: ["calibrationMethods"] });
     setSelectedMethod(String(created.id));
-    setShowAddMethod(false);
   };
 
   // ── Environmental / Metadata ──
@@ -2037,21 +2123,19 @@ export default function NewCalibrationPage() {
               >
                 Equipo a Calibrar <span className="text-red-500">*</span>
               </label>
-              <select
-                value={selectedInstrument}
-                onChange={(e) => {
-                  setSelectedInstrument(e.target.value);
-                  setBudgetResult(null);
-                }}
-                className="w-full h-9 px-3 rounded input-theme text-xs"
+              <button
+                type="button"
+                onClick={() => setShowInstrumentSelector(true)}
+                className="w-full h-9 px-3 rounded input-theme text-xs flex items-center justify-between gap-2 cursor-pointer text-left"
+                aria-label="Seleccionar equipo a calibrar"
               >
-                <option value="">— Seleccione Instrumento —</option>
-                {instruments.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.internal_code} — {i.name} {i.brand} ({i.category})
-                  </option>
-                ))}
-              </select>
+                <span className="truncate">
+                  {selectedInst
+                    ? `${selectedInst.internal_code} — ${selectedInst.name} ${selectedInst.brand} (${selectedInst.category})`
+                    : "— Seleccione Instrumento —"}
+                </span>
+                <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
+              </button>
             </div>
             <div id="tour-cal-standard" className="space-y-1.5">
               <label
@@ -2060,32 +2144,28 @@ export default function NewCalibrationPage() {
               >
                 Patrón de Referencia <span className="text-red-500">*</span>
               </label>
-              <select
-                value={selectedStandard}
-                onChange={(e) => setSelectedStandard(e.target.value)}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!selectedInst) {
+                    toast.error("Seleccione primero el equipo a calibrar");
+                    return;
+                  }
+                  setShowStandardSelector(true);
+                }}
                 disabled={!!selectedInst && filteredStandards.length === 0}
-                className="w-full h-9 px-3 rounded input-theme text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full h-9 px-3 rounded input-theme text-xs flex items-center justify-between gap-2 cursor-pointer text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-label="Seleccionar patrón de referencia"
               >
-                <option value="">
-                  {selectedInst
-                    ? `— Patrones de ${selectedInst.category} —`
-                    : "— Seleccione Instrumento primero —"}
-                </option>
-                {filteredStandards.map((s) => {
-                  const usable = s.is_usable_in_calibration ?? true;
-                  const reason = !s.is_certified
-                    ? " — SIN CERTIFICAR, no disponible"
-                    : s.is_expired
-                      ? " — VENCIDO, no disponible"
-                      : "";
-                  return (
-                    <option key={s.id} value={s.id} disabled={!usable}>
-                      {s.internal_code} — {s.name}
-                      {reason}
-                    </option>
-                  );
-                })}
-              </select>
+                <span className="truncate">
+                  {selectedStd
+                    ? `${selectedStd.internal_code} — ${selectedStd.name}`
+                    : selectedInst
+                      ? `— Patrones de ${selectedInst.category} —`
+                      : "— Seleccione Instrumento primero —"}
+                </span>
+                <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
+              </button>
 
               {/* ── No factory standard affiliated warning ───── */}
               <AnimatePresence>
@@ -2191,19 +2271,19 @@ export default function NewCalibrationPage() {
                   Patrón Humedad Relativa{" "}
                   <span className="text-red-500">*</span>
                 </label>
-                <select
-                  value={selectedStandard2}
-                  onChange={(e) => setSelectedStandard2(e.target.value)}
-                  className="w-full h-9 px-3 rounded input-theme text-xs"
+                <button
+                  type="button"
+                  onClick={() => setShowHumidityStandardSelector(true)}
+                  className="w-full h-9 px-3 rounded input-theme text-xs flex items-center justify-between gap-2 cursor-pointer text-left"
+                  aria-label="Seleccionar patrón de humedad"
                 >
-                  <option value="">— Seleccione Patrón de HR —</option>
-                  {humidityStandards.map((s: Standard) => (
-                    <option key={s.id} value={s.id}>
-                      {s.internal_code} — {s.name} (U={s.uncertainty_u}, k=
-                      {s.k_factor})
-                    </option>
-                  ))}
-                </select>
+                  <span className="truncate">
+                    {humidityStandards.find((s) => String(s.id) === selectedStandard2)
+                      ? `${humidityStandards.find((s) => String(s.id) === selectedStandard2)?.internal_code} — ${humidityStandards.find((s) => String(s.id) === selectedStandard2)?.name}`
+                      : "— Seleccione Patrón de HR —"}
+                  </span>
+                  <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
+                </button>
                 {selectedInst &&
                   !selectedInst.metadata?.factory_standard_humidity_id && (
                     <div
@@ -2734,31 +2814,18 @@ export default function NewCalibrationPage() {
                       >
                         Cliente / Empresa
                       </label>
-                      <div className="flex gap-2">
-                        <select
-                          value={selectedClient}
-                          onChange={(e) => setSelectedClient(e.target.value)}
-                          className="w-full h-8 px-2.5 rounded input-theme text-xs"
-                        >
-                          <option value="">— Sin cliente asociado —</option>
-                          {clients.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.company_name}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => setShowAddClient(true)}
-                          className="h-8 px-2.5 rounded text-[10px] font-semibold whitespace-nowrap"
-                          style={{
-                            border: "1px solid var(--border-color)",
-                            color: "var(--text-muted)",
-                          }}
-                        >
-                          + Nuevo
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowClientSelector(true)}
+                        className="w-full h-8 px-2.5 rounded input-theme text-xs flex items-center justify-between gap-2 cursor-pointer text-left"
+                        aria-label="Seleccionar cliente"
+                      >
+                        <span className="truncate">
+                          {clients.find((c) => String(c.id) === selectedClient)?.company_name ||
+                            "— Sin cliente asociado —"}
+                        </span>
+                        <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
+                      </button>
                     </div>
 
                     <div className="space-y-1">
@@ -2768,31 +2835,19 @@ export default function NewCalibrationPage() {
                       >
                         Lugar de Calibraci&oacute;n
                       </label>
-                      <div className="flex gap-2">
-                        <select
-                          value={selectedLocation}
-                          onChange={(e) => setSelectedLocation(e.target.value)}
-                          className="w-full h-8 px-2.5 rounded input-theme text-xs"
-                        >
-                          <option value="">— Seleccionar lugar —</option>
-                          {calibrationLocations.map((l) => (
-                            <option key={l.id} value={l.id}>
-                              {l.name}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => setShowAddLocation(true)}
-                          className="h-8 px-2.5 rounded text-[10px] font-semibold whitespace-nowrap"
-                          style={{
-                            border: "1px solid var(--border-color)",
-                            color: "var(--text-muted)",
-                          }}
-                        >
-                          + Nuevo
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowLocationSelector(true)}
+                        className="w-full h-8 px-2.5 rounded input-theme text-xs flex items-center justify-between gap-2 cursor-pointer text-left"
+                        aria-label="Seleccionar lugar de calibración"
+                      >
+                        <span className="truncate">
+                          {calibrationLocations.find(
+                            (l) => String(l.id) === selectedLocation
+                          )?.name || "— Seleccionar lugar —"}
+                        </span>
+                        <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
+                      </button>
                     </div>
 
                     <div className="space-y-1 sm:col-span-2">
@@ -2802,31 +2857,19 @@ export default function NewCalibrationPage() {
                       >
                         M&eacute;todo de Calibraci&oacute;n <span className="text-red-500">*</span>
                       </label>
-                      <div className="flex gap-2">
-                        <select
-                          value={selectedMethod}
-                          onChange={(e) => setSelectedMethod(e.target.value)}
-                          className="w-full h-8 px-2.5 rounded input-theme text-xs"
-                        >
-                          <option value="">— Seleccionar m&eacute;todo —</option>
-                          {calibrationMethods.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => setShowAddMethod(true)}
-                          className="h-8 px-2.5 rounded text-[10px] font-semibold whitespace-nowrap"
-                          style={{
-                            border: "1px solid var(--border-color)",
-                            color: "var(--text-muted)",
-                          }}
-                        >
-                          + Nuevo
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowMethodSelector(true)}
+                        className="w-full h-8 px-2.5 rounded input-theme text-xs flex items-center justify-between gap-2 cursor-pointer text-left"
+                        aria-label="Seleccionar método de calibración"
+                      >
+                        <span className="truncate">
+                          {calibrationMethods.find(
+                            (m) => String(m.id) === selectedMethod
+                          )?.name || "— Seleccionar método —"}
+                        </span>
+                        <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
+                      </button>
                     </div>
                   </div>
 
@@ -2838,27 +2881,6 @@ export default function NewCalibrationPage() {
                     al guardar la sesi&oacute;n.
                   </p>
                 </div>
-
-                {showAddClient && (
-                  <AddClientModal
-                    onClose={() => setShowAddClient(false)}
-                    onCreated={handleClientCreated}
-                  />
-                )}
-
-                {showAddLocation && (
-                  <AddCalibrationLocationModal
-                    onClose={() => setShowAddLocation(false)}
-                    onCreated={handleLocationCreated}
-                  />
-                )}
-
-                {showAddMethod && (
-                  <AddCalibrationMethodModal
-                    onClose={() => setShowAddMethod(false)}
-                    onCreated={handleMethodCreated}
-                  />
-                )}
 
                 {/* ── Static Certificate Fields (ISO 7.8.4) ──────────────── */}
                 <div
@@ -3175,6 +3197,161 @@ export default function NewCalibrationPage() {
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* Catalog selectors live outside the schema/session conditional so
+              every trigger button can open its modal from the first render. */}
+          {showClientSelector && (
+            <EntitySelectorModal
+              title="Cliente / Empresa"
+              items={clients}
+              selectedId={selectedClient}
+              fields={CLIENT_SELECTOR_FIELDS}
+              endpoint="/clients"
+              responseKey="client"
+              canManage
+              getLabel={(client) => client.company_name}
+              getSecondary={(client) =>
+                [client.tax_id, client.address, client.email]
+                  .filter((value): value is string => Boolean(value))
+                  .join(" · ")
+              }
+              onSelect={(client) => setSelectedClient(String(client.id))}
+              onCreated={handleClientCreated}
+              onUpdated={handleClientUpdated}
+              onClose={() => setShowClientSelector(false)}
+            />
+          )}
+
+          {showLocationSelector && (
+            <EntitySelectorModal
+              title="Lugar de Calibración"
+              items={calibrationLocations}
+              selectedId={selectedLocation}
+              fields={LOCATION_SELECTOR_FIELDS}
+              endpoint="/calibration-locations"
+              responseKey="location"
+              canManage
+              getLabel={(location) => location.name}
+              getSecondary={(location) => location.address ?? ""}
+              onSelect={(location) => setSelectedLocation(String(location.id))}
+              onCreated={handleLocationCreated}
+              onUpdated={handleLocationUpdated}
+              onClose={() => setShowLocationSelector(false)}
+            />
+          )}
+
+          {showMethodSelector && (
+            <EntitySelectorModal
+              title="Método de Calibración"
+              items={calibrationMethods}
+              selectedId={selectedMethod}
+              fields={METHOD_SELECTOR_FIELDS}
+              endpoint="/calibration-methods"
+              responseKey="method"
+              canManage
+              getLabel={(method) => method.name}
+              getSecondary={(method) => method.description ?? ""}
+              onSelect={(method) => setSelectedMethod(String(method.id))}
+              onCreated={handleMethodCreated}
+              onUpdated={handleMethodUpdated}
+              onClose={() => setShowMethodSelector(false)}
+            />
+          )}
+
+          {showInstrumentSelector && (
+            <EntitySelectorModal
+              title="Equipo a Calibrar"
+              items={instruments}
+              selectedId={selectedInstrument}
+              fields={INSTRUMENT_SELECTOR_FIELDS}
+              endpoint="/instruments"
+              responseKey="instrument"
+              canManage
+              getLabel={(instrument) => `${instrument.internal_code} — ${instrument.name}`}
+              getSecondary={(instrument) =>
+                [instrument.brand, instrument.model, instrument.category, instrument.unit]
+                  .filter(Boolean)
+                  .join(" · ")
+              }
+              onSelect={(instrument) => {
+                setSelectedInstrument(String(instrument.id));
+                setBudgetResult(null);
+              }}
+              onCreated={handleInstrumentCreated}
+              onUpdated={handleInstrumentUpdated}
+              onClose={() => setShowInstrumentSelector(false)}
+            />
+          )}
+
+          {showStandardSelector && (
+            <EntitySelectorModal
+              title="Patrón de Referencia"
+              items={filteredStandards}
+              selectedId={selectedStandard}
+              fields={STANDARD_SELECTOR_FIELDS}
+              endpoint="/standards"
+              responseKey="standard"
+              initialForm={{ category: selectedInst?.category ?? "", is_certified: "false" }}
+              canManage
+              isItemDisabled={(standard) => !(standard.is_usable_in_calibration ?? true)}
+              disabledReason={(standard) =>
+                !standard.is_certified
+                  ? "No disponible: patrón sin certificar"
+                  : standard.is_expired
+                    ? "No disponible: patrón vencido"
+                    : ""
+              }
+              getLabel={(standard) => `${standard.internal_code} — ${standard.name}`}
+              getSecondary={(standard) =>
+                [
+                  `Vence: ${standard.expiry_date?.slice(0, 10) || "—"}`,
+                  `U=${standard.uncertainty_u}, k=${standard.k_factor}`,
+                  !standard.is_certified ? "SIN CERTIFICAR" : null,
+                  standard.is_expired ? "VENCIDO" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              }
+              onSelect={(standard) => setSelectedStandard(String(standard.id))}
+              onCreated={handleStandardCreated}
+              onUpdated={handleStandardUpdated}
+              onClose={() => setShowStandardSelector(false)}
+            />
+          )}
+
+          {showHumidityStandardSelector && (
+            <EntitySelectorModal
+              title="Patrón Humedad Relativa"
+              items={humidityStandards}
+              selectedId={selectedStandard2}
+              fields={STANDARD_SELECTOR_FIELDS}
+              endpoint="/standards"
+              responseKey="standard"
+              initialForm={{ category: "humedad", is_certified: "false" }}
+              canManage
+              isItemDisabled={(standard) => !(standard.is_usable_in_calibration ?? true)}
+              disabledReason={(standard) =>
+                !standard.is_certified
+                  ? "No disponible: patrón sin certificar"
+                  : standard.is_expired
+                    ? "No disponible: patrón vencido"
+                    : ""
+              }
+              getLabel={(standard) => `${standard.internal_code} — ${standard.name}`}
+              getSecondary={(standard) =>
+                [
+                  `Vence: ${standard.expiry_date?.slice(0, 10) || "—"}`,
+                  `U=${standard.uncertainty_u}, k=${standard.k_factor}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              }
+              onSelect={(standard) => setSelectedStandard2(String(standard.id))}
+              onCreated={handleHumidityStandardCreated}
+              onUpdated={handleStandardUpdated}
+              onClose={() => setShowHumidityStandardSelector(false)}
+            />
+          )}
         </div>
 
         {/* ══════════════════════════════════════════════════════ */}
