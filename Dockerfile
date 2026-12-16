@@ -16,15 +16,18 @@ WORKDIR /app
 # Instalar dependencias del sistema necesarias para compilación nativa
 RUN apk add --no-cache libc6-compat
 
+# Instalar pnpm globalmente
+RUN npm install -g pnpm
+
 # Copiar archivos de dependencias primero (para cachear layers)
-COPY package.json package-lock.json* ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # Instalar dependencias
-RUN npm ci --prefer-offline 2>/dev/null || npm install
+RUN pnpm install --frozen-lockfile
 
 # Puerto de Next.js en desarrollo
 EXPOSE 3000
 
 # Comando por defecto: desarrollo con hot-reload
 # En docker-compose se monta el código fuente vía bind mount
-CMD ["npm", "run", "dev"]
+CMD ["pnpm", "dev"]
