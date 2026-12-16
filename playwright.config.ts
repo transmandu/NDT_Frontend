@@ -26,7 +26,7 @@ export default defineConfig({
     // caliente a mitad de una transición puede tumbar la página con un error
     // de boundary transitorio. Un build de producción no tiene watcher —
     // mismo comportamiento que tendría el usuario final, sin ese ruido.
-    command: "npm run start",
+    command: "pnpm start",
     url: "http://localhost:3000",
     reuseExistingServer: false,
     timeout: 60_000,
