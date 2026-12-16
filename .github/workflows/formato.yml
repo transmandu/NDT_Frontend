@@ -1,0 +1,107 @@
+name: Formato
+
+# Formatea los archivos del PR con Prettier y commitea el resultado en la misma
+# rama. Solo archivos tocados por el PR (el repo no está 100% formateado).
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: formato-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  prettier:
+    name: Formato · Prettier
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >
+      github.actor != 'github-actions[bot]' &&
+      github.actor != 'dependabot[bot]'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Formatear los archivos del PR
+        id: fmt
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          LISTA="$RUNNER_TEMP/archivos-del-pr.list"
+          git diff -z --name-only --diff-filter=d "origin/${BASE}...HEAD" \
+            | { grep -zE '\.(ts|tsx|js|jsx|mjs|cjs|json|css|md|yml|yaml)$' || true; } \
+            > "$LISTA"
+
+          if [ ! -s "$LISTA" ]; then
+            echo "El PR no toca archivos formateables."
+            echo "cambios=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Archivos del PR:"
+          tr '\0' '\n' < "$LISTA" | sed 's/^/  /'
+
+          xargs -0 -a "$LISTA" pnpm exec prettier --write --ignore-unknown
+
+          if git diff --quiet; then
+            echo "Todo ya estaba formateado."
+            echo "cambios=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "cambios=si" >> "$GITHUB_OUTPUT"
+            {
+              echo "arreglados<<EOF"
+              git diff --name-only
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Avisar si viene de un fork
+        if: >
+          steps.fmt.outputs.cambios == 'si' &&
+          github.event.pull_request.head.repo.full_name != github.repository
+        env:
+          ARREGLADOS: ${{ steps.fmt.outputs.arreglados }}
+        run: |
+          echo "::warning::Este PR viene de un fork y el formato no se puede commitear automáticamente."
+          echo "::warning::Corre 'pnpm format:changed' en tu rama y vuelve a subir."
+          echo "Archivos que necesitan formato:"
+          echo "$ARREGLADOS"
+
+      - name: Commitear el formato y relanzar Calidad
+        if: >
+          steps.fmt.outputs.cambios == 'si' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          ARREGLADOS: ${{ steps.fmt.outputs.arreglados }}
+          RAMA: ${{ github.event.pull_request.head.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --update
+          git commit -m 'style: formato automatico (prettier)' -m "$ARREGLADOS"
+          git pull --rebase origin "$RAMA"
+          git push origin "HEAD:$RAMA"
+          gh workflow run calidad.yml --ref "$RAMA"
+          echo "### Formato aplicado" >> "$GITHUB_STEP_SUMMARY"
+          echo "$ARREGLADOS" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,116 @@
+name: Release
+
+# Cada merge a main produce una versión (semver) según Convención de Commits.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release · Versión y tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: "!startsWith(github.event.head_commit.message || '', 'chore(release):')"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Determinar versión
+        id: version
+        run: |
+          set -euo pipefail
+
+          current=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "v0.0.0")
+          echo "Último tag: $current"
+
+          if git rev-parse "$current" >/dev/null 2>&1; then
+            range="$current..HEAD"
+          else
+            range="HEAD"
+          fi
+
+          subjects=$(git log --format='%s' "$range")
+          bodies=$(git log --format='%b' "$range")
+
+          if grep -qE '^[a-zA-Z]+(\([^)]*\))?!:' <<<"$subjects" \
+            || grep -q 'BREAKING CHANGE' <<<"$bodies"; then
+            bump=major
+          elif grep -qiE '^feat(\([^)]*\))?[:/]' <<<"$subjects"; then
+            bump=minor
+          else
+            bump=patch
+          fi
+
+          IFS=. read -r major minor patch <<<"${current#v}"
+          case "$bump" in
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            patch) patch=$((patch + 1)) ;;
+          esac
+          next="$major.$minor.$patch"
+
+          if git rev-parse "v$next" >/dev/null 2>&1; then
+            echo "::error::El tag v$next ya existe."
+            exit 1
+          fi
+
+          echo "version=$next" >>"$GITHUB_OUTPUT"
+          echo "previous=$current" >>"$GITHUB_OUTPUT"
+
+      - name: Actualizar package.json y changelog
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const version = process.env.VERSION;
+            if (!/^\d+\.\d+\.\d+$/.test(version)) { console.error("Versión inválida: " + version); process.exit(1); }
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.version = version;
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          '
+
+          if git rev-parse "$PREVIOUS" >/dev/null 2>&1; then
+            range="$PREVIOUS..HEAD"
+          else
+            range="HEAD"
+          fi
+
+          {
+            echo "## v$VERSION — $(date +%Y-%m-%d)"
+            echo
+            git log --no-merges --format='- %s' "$range" | grep -viE '^- chore\(release\)' || true
+            echo
+          } >/tmp/entry.md
+
+          if [ -f CHANGELOG.md ]; then
+            cat /tmp/entry.md CHANGELOG.md >/tmp/changelog.md
+          else
+            cat /tmp/entry.md >/tmp/changelog.md
+          fi
+          mv /tmp/changelog.md CHANGELOG.md
+
+      - name: Publicar tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json CHANGELOG.md
+          git commit -m "chore(release): v$VERSION"
+          git tag -a "v$VERSION" -m "Release v$VERSION"
+          git push origin HEAD:main --follow-tags
