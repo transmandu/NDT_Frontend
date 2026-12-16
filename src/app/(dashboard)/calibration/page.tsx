@@ -476,7 +476,7 @@ export default function CalibrationPage() {
           </table>
         </div>
       ) : (
-        /* ── CERTIFICADOS EMITIDOS ── */
+        /* ── CERTIFICADOS EMITIDOS POR EL SISTEMA ── */
         <div
           id="tour-center-certs"
           className="panel rounded-md shadow-sm overflow-x-auto w-full"
