@@ -47,8 +47,11 @@ jobs:
         run: |
           set -euo pipefail
           LISTA="$RUNNER_TEMP/archivos-del-pr.list"
+          # Se excluye .github/workflows/ porque GITHUB_TOKEN no puede pushear
+          # cambios a workflows (falta permiso 'workflows', no otorgable al GITHUB_TOKEN).
           git diff -z --name-only --diff-filter=d "origin/${BASE}...HEAD" \
             | { grep -zE '\.(ts|tsx|js|jsx|mjs|cjs|json|css|md|yml|yaml)$' || true; } \
+            | { grep -zvE '^\.github/workflows/' || true; } \
             > "$LISTA"
 
           if [ ! -s "$LISTA" ]; then
