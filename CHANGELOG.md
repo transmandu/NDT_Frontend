@@ -1,0 +1,114 @@
+## v0.1.0 — 2026-12-19
+
+- ci: add PR, quality and release rules (#33)
+- feat/pnpm-migration: migrate package manager from npm to pnpm
+- feat(calibration): add EntitySelectorModal and serial-service Windows docs
+- fix(auth): persist auth store in localStorage across browser tabs
+- fix(verify): mark superseded certificates as invalid
+- fix(serial-service): support 02 92 50 frames and 029250 scale profile
+- feat(calibration): add calibration method selection and certificate display
+- fix(serial-service): enhance logging for incoming serial chunks and adjust socket settings
+- feat(calibration): add torque serial handling and instrument tolerance UI
+- fix(serial-service): support real torque frame prefix and scale profile
+- fix(users): reposition row actions menu in a portal
+- feat(sidebar): make admin section collapsible
+- feat(login): support light and dark themes
+- feat(calibration): confirm draft deletion in a modal
+- fix(dates): parse API dates without UTC drift
+- feat(notifications): show read state and bulk actions in header
+- feat(calibration): update table minimum widths and button styles for better UI consistency
+- fix(calibration): make conformity row keys unique
+- fix(calibration): keep configured repetitions after serial reading
+- docs(metrology): document scale factor and clear provisional flag
+- feat(calibration): keep serial token in browser instead of build env
+- feat(serial-service): add idempotent Windows deployment script
+- feat(serial-service): auto-start the bridge with Task Scheduler
+- feat(calibration): apply serial reading policy and persist rejections
+- feat(calibration): add pure serial reading acceptance policy
+- feat(serial-service): require validated scale factor and harden serial lifecycle
+- chore: exclude serial-service from Next.js build, tsc, eslint, and git
+- feat: add serial-service for USB-serial torque comparator bridge
+- feat(calibration): integrate torque serial bridge UI and auto-advancing grid capture
+- feat(calibration): add serial bridge types and WebSocket client hook
+- feat(calibration-ui): add torque unit selectors and unit switcher
+- feat(library): require department and category sigla on upload
+- fix(types): mark shared link url optional and guard copy handlers
+- fix(library): degrade share URL copy UI when backend omits url
+- feat(calibration): show standard slope provenance badge in calibration form
+- feat(standards): require explicit certification and b provenance in form
+- style(quotes): improve table font sizing in catalog and list views
+- refactor(quotes): extract QuoteLinesEditor and validate method templates
+- feat(quotes): show automatic BCV exchange rate and notify when stale
+- feat: update AddClientModal button text and add certificate preview functionality in CalibrationReview
+- chore: update logo asset and sync dependency lockfile
+- chore: update logo asset and sync dependency lockfile
+- chore: canonicalize Tailwind class on verification page
+- feat(login): redesign login screen with blueprint/calibration-gauge theme
+- fix(api): surface field-specific validation errors instead of Laravel's generic message
+- fix(ui): close modals only via their close/cancel button, never by clicking the backdrop
+- Feat(calibration): link sessions to client and calibration location with quick-add modals
+- feat(roles): rename displayed role labels across the app
+- feat(calibration): add "no aplica" toggle per grid function
+- feat(instruments): make internal_code read-only after creation
+- feat(standards): add material, grade and certification fields; expose drift-rate for all categories
+- feat: extend accepted file formats to include Word documents in upload components
+- feat: add supervisor role to the user form
+- feat(responsive): enhance responsive design across various components
+- test(library): add E2E specs for drag-and-drop move and folder visibility
+- feat(quality): show image thumbnails for evidence attachments
+- feat(library): implement drag-and-drop document move between folders
+- feat(ui): support per-row HTML attributes in DataTable
+- fix(ui): add hydration warning suppression and version history typo fix
+- feat(quality): add tutorial steps for quality pages
+- feat(quality): integrate quality module into app layout and navigation
+- feat(quality): add shared UI components for quality workflow
+- feat(quality): add dashboard, list and detail pages
+- feat(quality): add TypeScript types and API client
+- feat: add Digital Library module (frontend)
+- fix: Clear the React Query cache upon logout to avoid data from another user
+- feat: add initial instruments dashboard page
+- feat(ui): allow manual override of suggested internal codes and update copy
+- fix(ui): resolve date parsing and timezone issues in certificates table
+- refactor: sync API calls with updated backend REST endpoints
+- feat: implement instrumentation module with CRUD functionality and multi-type calibration support
+- feat: build public verification portal, enhance dashboard metrics, and improve global API error handling
+- style(certificates): fix Tailwind CSS styling issues
+- feat: implement audit log detail formatting and visual labeling system
+- feat: update audit log schema to support detailed change tracking and add stylized event labels
+- feat: add Audit Log navigation item to sidebar menu
+- feat: enforce a minimum 3-month interval between calibration and next calibration dates
+- feat: add row actions dropdown and user deletion confirmation modal to admin user table
+- feat: add theme toggle functionality to login page
+- chore: update brand name to Orinoco Quality & Control in login page and sidebar header
+- feat: add support for secondary humidity standards in instrument configuration and calibration workflows for M-LAB-01 devices
+- chore: replace raster icon with SVG vector logo
+- feat: add favicon icon to application metadata
+- feat: add app icon to project assets
+- fix: prevent redundant unit display in DynamicGrid labels when already included in label text
+- feat: add electrical and eléctrica mappings to category utility
+- feat: add EMP display and warning in calibration and improve instrument category matching logic
+- feat: add alert for unassigned factory standards and standardize category matching logic across calibration and instrument modules
+- fix: prevent unicode decoding on blob responses in api interceptor
+- fix: increase calibration scroll timeout dependency and update header layout styles
+- refactor: migrate instrument action menu to portal, add standard column with expiry monitoring, and improve metadata handling
+- refactor: improve type safety and remove any types across components and data tables
+- feat: expand calibration type definitions, add metrology formatting utilities, and implement specialized components for result tables
+- refactor: implement string sanitization and number formatting while removing emoji icons from UI components
+- refactor: define calibration domain types and migrate data fetching to React Query in CalibrationReview
+- feat: auto-populate calibration metadata fields and display read-only values in the review UI
+- feat: implement dashboard view with analytics, activity charts, and session management tracking
+- feat: implement global theme styles and initialize driver.js tutorial hook
+- feat: implement new calibration workflow including dynamic grid data entry and instrument management pages
+- feat: implement interactive user tutorial system for dashboard, instruments, standards, and calibration modules
+- feat: implement core UI components, utility services, and dashboard page structure
+- feat: add @tanstack/react-table dependency and implement instrument management pages with data table component
+- feat: implement authentication, dashboard layout, and calibration session management modules
+- feat: implement dynamic calibration grid component and scaffold dashboard layout with weather integration
+- feat: implement dynamic calibration entry page with schema-driven grid inputs and validation
+- feat: implement DynamicGrid component and core calibration infrastructure for instrument data management
+- feat: Full frontend redesign matching mockup — orange palette, light/dark theme, collapsible sidebar, measurement grid, audit review, GUM traceability
+- feat: Phase 6 - Frontend (Login, Dashboard, Instruments, Standards, Calibration, Audit Log, New Session Wizard)
+- docs: update README for decoupled docker orchestration
+- feat: isolated docker environment for frontend testing
+- feat: initial frontend structure
+
