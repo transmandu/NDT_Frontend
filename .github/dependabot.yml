@@ -6,7 +6,7 @@ updates:
     schedule:
       interval: monthly
       day: monday
-      time: '06:00'
+      time: "06:00"
       timezone: America/Caracas
     cooldown:
       default-days: 7
@@ -16,18 +16,18 @@ updates:
       - dependencias
       - frontend
     commit-message:
-      prefix: 'build'
+      prefix: "build"
       include: scope
     groups:
       produccion:
         applies-to: version-updates
         dependency-type: production
-        patterns: ['*']
+        patterns: ["*"]
         update-types: [minor, patch]
       desarrollo:
         applies-to: version-updates
         dependency-type: development
-        patterns: ['*']
+        patterns: ["*"]
         update-types: [minor, patch]
 
   - package-ecosystem: github-actions
@@ -35,7 +35,7 @@ updates:
     schedule:
       interval: monthly
       day: monday
-      time: '06:30'
+      time: "06:30"
       timezone: America/Caracas
     cooldown:
       default-days: 7
@@ -44,10 +44,10 @@ updates:
       - dependencias
       - ci
     commit-message:
-      prefix: 'ci'
+      prefix: "ci"
       include: scope
     groups:
       actions:
         applies-to: version-updates
-        patterns: ['*']
+        patterns: ["*"]
         update-types: [minor, patch]

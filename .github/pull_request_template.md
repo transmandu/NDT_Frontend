@@ -1,13 +1,17 @@
 ## Qué cambia
+
 <!-- Resume el cambio y el motivo. -->
 
 ## Cómo probarlo
+
 <!-- Pasos concretos, datos de prueba, ruta/pantalla. -->
 
 ## Riesgo / rollback
+
 <!-- Impacto y cómo revertir si falla. -->
 
 ## Checklist
+
 - [ ] PR de un solo propósito; apunta a `main` (merge por squash).
 - [ ] Título en Convención de Commits (`tipo(scope)!: descripción`).
 - [ ] CI en verde: lint + typecheck + build.
@@ -17,4 +21,5 @@
 - [ ] Cálculos metrológicos NO se mueven al frontend (fuente: backend/schemas).
 
 ## Evidencia
+
 <!-- Captura/video/salida de tests cuando aplique. -->

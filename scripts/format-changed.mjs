@@ -38,7 +38,9 @@ try {
 }
 
 if (files.length === 0) {
-  console.log("No hay archivos formateables cambiados respecto a " + base + ".");
+  console.log(
+    "No hay archivos formateables cambiados respecto a " + base + ".",
+  );
   process.exit(0);
 }
 

@@ -573,7 +573,9 @@ export default function CalibrationPage() {
                     </td>
                     <td className="px-4 py-2.5 hidden sm:table-cell text-[11px]">
                       {(() => {
-                        const nextDate = parseApiDate(cert.next_calibration_date);
+                        const nextDate = parseApiDate(
+                          cert.next_calibration_date,
+                        );
                         return nextDate ? (
                           <span
                             style={{
@@ -670,7 +672,10 @@ export default function CalibrationPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="fixed inset-0 z-50 flex items-center justify-center p-4"
-              style={{ backgroundColor: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)" }}
+              style={{
+                backgroundColor: "rgba(0,0,0,0.5)",
+                backdropFilter: "blur(4px)",
+              }}
               onClick={() => !deletingId && setDraftToDelete(null)}
             >
               <motion.div
@@ -700,10 +705,16 @@ export default function CalibrationPage() {
                     <X size={16} />
                   </button>
                 </div>
-                <h3 className="text-md font-bold mb-2" style={{ color: "var(--text-main)" }}>
+                <h3
+                  className="text-md font-bold mb-2"
+                  style={{ color: "var(--text-main)" }}
+                >
                   Eliminar borrador CS-{draftToDelete}?
                 </h3>
-                <p className="text-[12px] mb-6" style={{ color: "var(--text-muted)" }}>
+                <p
+                  className="text-[12px] mb-6"
+                  style={{ color: "var(--text-muted)" }}
+                >
                   Esta accion no se puede deshacer.
                 </p>
                 <div className="flex gap-3 justify-end">
@@ -712,7 +723,10 @@ export default function CalibrationPage() {
                     onClick={() => setDraftToDelete(null)}
                     disabled={!!deletingId}
                     className="h-8 px-4 rounded text-[13px] font-medium hover-bg transition-colors disabled:opacity-50 cursor-pointer"
-                    style={{ border: "1px solid var(--border-color)", color: "var(--text-muted)" }}
+                    style={{
+                      border: "1px solid var(--border-color)",
+                      color: "var(--text-muted)",
+                    }}
                   >
                     Cancelar
                   </button>
@@ -723,7 +737,11 @@ export default function CalibrationPage() {
                     className="h-8 px-4 rounded text-[13px] font-semibold text-white flex items-center gap-2 disabled:opacity-60 cursor-pointer"
                     style={{ backgroundColor: COLORS.danger }}
                   >
-                    {deletingId ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={15} />}
+                    {deletingId ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <Trash2 size={15} />
+                    )}
                     Eliminar
                   </button>
                 </div>
@@ -731,7 +749,7 @@ export default function CalibrationPage() {
             </motion.div>
           )}
         </AnimatePresence>,
-        document.body
+        document.body,
       )}
     </div>
   );
