@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+build
+public
+pnpm-lock.yaml
+next-env.d.ts
+*.tsbuildinfo
+serial-service/node_modules
+serial-service/dist
