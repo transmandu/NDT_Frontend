@@ -54,7 +54,8 @@ export const DRIVE_SECTIONS: {
   {
     key: "trash",
     label: "Papelera",
-    description: "Documentos eliminados que podés restaurar o Borrar permanentemente.",
+    description:
+      "Documentos eliminados que podés restaurar o Borrar permanentemente.",
     icon: Trash2,
   },
 ];
