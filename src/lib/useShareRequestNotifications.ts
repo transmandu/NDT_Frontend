@@ -38,7 +38,7 @@ export function useShareRequestNotifications() {
         const prevStatus = previous.get(req.id);
         if (prevStatus === "pending" && req.status !== "pending") {
           if (req.status === "approved") {
-            toast.success(`Solicitud aprobada: "${req.document_title}"`, {
+            toast.success(`Solicitud aprobada: "${req.document_title}" — el enlace está en Solicitudes`, {
               icon: "✅",
             });
           } else {

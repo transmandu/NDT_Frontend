@@ -162,7 +162,7 @@ export function ShareRequestsPanel({
                           {r.shared_link.url ? (
                             <p className="truncate" style={{ color: "var(--text-main)" }}>{r.shared_link.url}</p>
                           ) : (
-                            <p className="truncate" style={{ color: "var(--text-muted)" }}>Enlace reservado — solo el aprobador puede copiarlo</p>
+                            <p className="truncate" style={{ color: "var(--text-muted)" }}>Enlace disponible solo para el solicitante o quien lo aprobó</p>
                           )}
                           <p className="flex items-center gap-1" style={{ color: "var(--text-muted)" }}>
                             <Clock size={9} /> vence {new Date(r.shared_link.expires_at).toLocaleString("es-ES")}
