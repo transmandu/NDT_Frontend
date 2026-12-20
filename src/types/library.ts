@@ -30,6 +30,9 @@ export interface LibraryDocumentVersion {
   version_label: string | null;
   display_version: string;
   file_type: string;
+  file_size: number | null;
+  mime_type: string | null;
+  original_name: string | null;
   change_log: string | null;
   emission_date: string | null;
   expiration_date: string | null;
@@ -50,6 +53,9 @@ export interface LibraryDocument {
   folder_breadcrumb: string | null;
   visible_to_roles: LibraryRole[] | null;
   file_type: string | null;
+  file_size: number | null;
+  mime_type: string | null;
+  original_name: string | null;
   current_status: ExpiryStatus | "n/a";
   expiration_date: string | null;
   next_review_date: string | null;
@@ -58,6 +64,40 @@ export interface LibraryDocument {
   updated_by: string | null;
   created_at: string;
   updated_at: string;
+  deleted_at: string | null;
+  is_trashed: boolean;
+}
+
+/** Vista activa del explorador tipo drive. `trash`/`recent`/`shared` son aditivas. */
+export type DriveView = "all" | "recent" | "shared" | "trash";
+
+/** Carpeta devuelta por GET /library/drive para el nivel actual. */
+export interface DriveFolderItem {
+  id: number;
+  name: string;
+  parent_id: number | null;
+  visible_to_roles: LibraryRole[] | null;
+}
+
+export interface DriveBreadcrumbItem {
+  id: number;
+  name: string;
+}
+
+/** Resumen informativo de espacio (sin cuotas ni límites por usuario). */
+export interface DriveStorage {
+  total_bytes: number;
+  file_count: number;
+}
+
+/** Contrato de GET /library/drive. Las rutas/campos anteriores siguen intactos. */
+export interface LibraryDriveResponse {
+  view: DriveView;
+  parent_id: number | null;
+  breadcrumb: DriveBreadcrumbItem[];
+  folders: DriveFolderItem[];
+  documents: LibraryDocument[];
+  storage: DriveStorage;
 }
 
 export interface LibrarySharedLink {
