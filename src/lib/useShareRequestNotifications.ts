@@ -23,7 +23,8 @@ export function useShareRequestNotifications() {
 
   const query = useQuery<LibraryShareRequest[]>({
     queryKey: ["libraryShareRequests"],
-    queryFn: () => api.get("/library/share-requests").then((r) => r.data.data || []),
+    queryFn: () =>
+      api.get("/library/share-requests").then((r) => r.data.data || []),
     refetchInterval: POLL_MS,
     enabled: !!userId,
   });
@@ -38,9 +39,12 @@ export function useShareRequestNotifications() {
         const prevStatus = previous.get(req.id);
         if (prevStatus === "pending" && req.status !== "pending") {
           if (req.status === "approved") {
-            toast.success(`Solicitud aprobada: "${req.document_title}" — el enlace está en Solicitudes`, {
-              icon: "✅",
-            });
+            toast.success(
+              `Solicitud aprobada: "${req.document_title}" — el enlace está en Solicitudes`,
+              {
+                icon: "✅",
+              },
+            );
           } else {
             toast.error(
               `Solicitud rechazada: "${req.document_title}"${req.rejection_reason ? ` — ${req.rejection_reason}` : ""}`,
@@ -56,7 +60,12 @@ export function useShareRequestNotifications() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.data, userId]);
 
-  const pendingCount = query.data?.filter((r) => r.status === "pending").length ?? 0;
+  const pendingCount =
+    query.data?.filter((r) => r.status === "pending").length ?? 0;
 
-  return { requests: query.data ?? [], pendingCount, isLoading: query.isLoading };
+  return {
+    requests: query.data ?? [],
+    pendingCount,
+    isLoading: query.isLoading,
+  };
 }
