@@ -18,7 +18,7 @@ import type {
   SerialPortInfo,
   SerialServiceStatus,
 } from "@/types/calibration";
-import { convertTorque, tryParseTorqueUnit } from "@/lib/torqueUnits";
+import { describeSerialMeasurementTarget } from "@/lib/serialReadingPolicy";
 
 export interface TorquePointOption {
   index: number;
@@ -123,24 +123,29 @@ export function SerialBridgePanel({
   const [tokenInput, setTokenInput] = useState("");
   const badge = STATE_BADGE[connectionState];
 
-  // Convertir última lectura a la unidad de lectura activa solo para vista previa
-  const displayMeasurementValue = (() => {
-    if (!lastMeasurement) return null;
-    const from = tryParseTorqueUnit(lastMeasurement.unit);
-    const to = tryParseTorqueUnit(activeReadingUnit);
-    if (!from || !to || from === to) {
-      return {
-        value: lastMeasurement.measured_value,
-        unit: lastMeasurement.unit,
-      };
-    }
-    return {
-      value: parseFloat(
-        convertTorque(lastMeasurement.measured_value, from, to).toFixed(6),
-      ),
-      unit: to,
-    };
-  })();
+  // Identidad declarada por el perfil activo, con fallback al texto histórico.
+  const deviceLabel =
+    status?.display_name ??
+    (status?.device_id
+      ? `Dispositivo ${status.device_id}`
+      : "Comprobador de Torque");
+  const profileLabel =
+    status?.profile_id && status?.profile_version
+      ? `${status.profile_id}@${status.profile_version}`
+      : null;
+  const profileDetails = [
+    profileLabel ? `Perfil: ${profileLabel}` : null,
+    typeof status?.registered_frames === "number"
+      ? `${status.registered_frames} tramas registradas`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  // Vista previa delegada al adaptador del perfil (sin lógica de torque en el panel).
+  const displayMeasurementValue = lastMeasurement
+    ? describeSerialMeasurementTarget(lastMeasurement, activeReadingUnit)
+    : null;
 
   const handleSaveToken = () => {
     if (!tokenInput.trim()) return;
@@ -183,7 +188,7 @@ export function SerialBridgePanel({
                 className="text-xs font-semibold"
                 style={{ color: "var(--text-main)" }}
               >
-                Puente Serial — Comprobador de Torque
+                Puente Serial — {deviceLabel}
               </span>
               <span
                 className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
@@ -208,20 +213,27 @@ export function SerialBridgePanel({
                 </span>
               )}
             </div>
-            <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+            <p
+              className="text-[11px] mt-0.5"
+              style={{ color: "var(--text-muted)" }}
+            >
               {status ? (
                 <>
                   Puerto: <strong className="font-mono">{status.port}</strong> ·
                   Factor de escala:{" "}
-                  <strong className="font-mono">{status.scale_factor}</strong>{" "}
-                  ({status.unit}) · Validación:{" "}
+                  <strong className="font-mono">{status.scale_factor}</strong> (
+                  {status.unit}) · Validación:{" "}
                   <strong className="font-mono">
                     {status.scale_factor_validation_id ?? "no informada"}
                   </strong>
-                  {status.scale_factor_provisional && (
+                  {(status.scale_factor_provisional ||
+                    status.profile_provisional) && (
                     <span className="ml-1" style={{ color: "#f59e0b" }}>
                       (PROVISIONAL)
                     </span>
+                  )}
+                  {profileDetails && (
+                    <span className="ml-1 opacity-80">· {profileDetails}</span>
                   )}
                   {typeof status.invalid_frames === "number" &&
                     status.invalid_frames > 0 && (
@@ -290,7 +302,7 @@ export function SerialBridgePanel({
               <button
                 type="button"
                 onClick={triggerSimulation}
-                className="h-7 px-2.5 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                className="h-7 px-2.5 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                 style={{
                   backgroundColor: "rgba(255, 165, 38, 0.15)",
                   color: "#FFA526",
@@ -305,7 +317,8 @@ export function SerialBridgePanel({
 
           {hasToken && (
             <>
-              {manualDisconnect || connectionState === "service_disconnected" ? (
+              {manualDisconnect ||
+              connectionState === "service_disconnected" ? (
                 <button
                   type="button"
                   onClick={reconnect}
@@ -323,7 +336,7 @@ export function SerialBridgePanel({
                 <button
                   type="button"
                   onClick={disconnect}
-                  className="h-7 px-2.5 rounded text-[11px] font-medium flex items-center gap-1 transition-colors"
+                  className="h-7 px-2.5 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
                   style={{
                     border: "1px solid var(--border-color)",
                     color: "var(--text-muted)",
@@ -350,14 +363,15 @@ export function SerialBridgePanel({
         >
           <KeyRound size={14} className="text-amber-500 shrink-0" />
           <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-            Ingresa el token de autorización local (<code>WS_AUTH_TOKEN</code>). Se guarda en este navegador:
+            Ingresa el token de autorización local (<code>WS_AUTH_TOKEN</code>).
+            Se guarda en este navegador:
           </span>
           <input
             type="password"
             value={tokenInput}
             onChange={(e) => setTokenInput(e.target.value)}
             placeholder="Token local del servicio serial..."
-            className="h-7 px-2 rounded input-theme text-xs flex-1 min-w-[200px]"
+            className="h-7 px-2 rounded input-theme text-xs flex-1 min-w-50"
           />
           <button
             type="button"
@@ -446,9 +460,7 @@ export function SerialBridgePanel({
                 key={pt.index}
                 type="button"
                 disabled={disabled}
-                onClick={() =>
-                  onSelectPoint(isSelected ? null : pt.index)
-                }
+                onClick={() => onSelectPoint(isSelected ? null : pt.index)}
                 className="px-2.5 py-1.5 rounded text-[11px] font-mono flex items-center gap-1.5 transition-all disabled:opacity-50"
                 style={{
                   backgroundColor: isSelected
@@ -463,7 +475,9 @@ export function SerialBridgePanel({
               >
                 <span>
                   P{pt.index + 1}:{" "}
-                  {pt.nominalValue ? `${pt.nominalValue} ${activeReadingUnit}` : "Sin nominal"}
+                  {pt.nominalValue
+                    ? `${pt.nominalValue} ${activeReadingUnit}`
+                    : "Sin nominal"}
                 </span>
                 <span
                   className="text-[10px] px-1.5 py-0.2 rounded-full"
@@ -487,17 +501,27 @@ export function SerialBridgePanel({
         className="pt-2.5 flex flex-wrap items-center gap-4 text-[11px]"
         style={{ borderTop: "1px solid var(--border-color)" }}
       >
-        <label className="flex items-center gap-1.5 cursor-pointer" style={{ color: "var(--text-main)" }}>
+        <label
+          className="flex items-center gap-1.5 cursor-pointer"
+          style={{ color: "var(--text-main)" }}
+        >
           <input
             type="checkbox"
             checked={acceptProvisional}
             onChange={(e) => onToggleProvisional(e.target.checked)}
-            disabled={disabled || !status?.scale_factor_provisional}
+            disabled={
+              disabled ||
+              (!status?.scale_factor_provisional &&
+                !status?.profile_provisional)
+            }
             title="Requerido cuando el factor de escala no tiene validación documentada"
           />
           Aceptar factor provisional
         </label>
-        <label className="flex items-center gap-1.5 cursor-pointer" style={{ color: "var(--text-main)" }}>
+        <label
+          className="flex items-center gap-1.5 cursor-pointer"
+          style={{ color: "var(--text-main)" }}
+        >
           <input
             type="checkbox"
             checked={replaceOccupied}
@@ -524,12 +548,18 @@ export function SerialBridgePanel({
             >
               {displayMeasurementValue.value} {displayMeasurementValue.unit}
             </span>
-            <span className="font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
-              (raw: {lastMeasurement.raw_value} × {lastMeasurement.scale_factor} ={" "}
-              {lastMeasurement.measured_value} {lastMeasurement.unit})
+            <span
+              className="font-mono text-[10px]"
+              style={{ color: "var(--text-muted)" }}
+            >
+              (raw: {lastMeasurement.raw_value} × {lastMeasurement.scale_factor}{" "}
+              = {lastMeasurement.measured_value} {lastMeasurement.unit})
             </span>
           </div>
-          <span className="font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
+          <span
+            className="font-mono text-[10px]"
+            style={{ color: "var(--text-muted)" }}
+          >
             {new Date(lastMeasurement.timestamp).toLocaleTimeString()}
           </span>
         </div>

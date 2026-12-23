@@ -9,6 +9,7 @@
     "dev": "tsx watch src/index.ts",
     "sim": "tsx src/index.ts --simulate",
     "test": "vitest run",
+    "profile:validate": "tsx scripts/validate-profile.ts",
     "test:watch": "vitest",
     "lint": "tsc --noEmit"
   },

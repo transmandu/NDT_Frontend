@@ -2,15 +2,20 @@
 <#
     Prepara el puente serial en la PC de laboratorio y lo registra como tarea.
 
-    Idempotente: si .env ya existe, no lo toca salvo que se pase -Reconfigure.
+    Idempotente: si .env ya existe, no lo toca salvo que se pase -Reconfigure,
+    -DeviceProfile o un override metrológico explícito.
     Con -Reconfigure, los valores actuales se usan como defaults y se pueden
     reemplazar por parámetro o respondiendo las preguntas.
 
     Ejemplos:
         .\scripts\deploy-windows.ps1
-        .\scripts\deploy-windows.ps1 -Reconfigure -SerialPort COM4 -ScaleFactor 0.1 -ScaleFactorValidationId VAL-FACTOR-2026-11-29-01 -Provisional:$false
+        .\scripts\deploy-windows.ps1 -Reconfigure -DeviceProfile torque_comparator@1 -SerialPort COM4
         .\scripts\deploy-windows.ps1 -Reconfigure -NonInteractive -NodePath 'C:\Program Files\nodejs\node.exe' -ShowToken
         .\scripts\deploy-windows.ps1 -SkipInstall -SkipTests
+
+    Los factores, prefijos y actas se declaran en profiles/<perfil>.v<N>.json.
+    Los parámetros -ScaleFactor, -ScaleFactorValidationId, -Provisional y
+    -MeasurementUnit son overrides opcionales solo del factor por defecto.
 #>
 [CmdletBinding()]
 param(
@@ -19,6 +24,7 @@ param(
     [string]$TaskName = 'NdtSerialService',
     [ValidateSet('Limited', 'Highest')]
     [string]$RunLevel = 'Limited',
+    [string]$DeviceProfile,
     [switch]$Reconfigure,
     [switch]$NonInteractive,
     [switch]$ShowToken,
@@ -121,21 +127,29 @@ if (-not (Test-Path $templateFile -PathType Leaf)) {
 
 $existingLines = if (Test-Path $envFile -PathType Leaf) { @(Get-Content $envFile) } else { @() }
 $needsEnv = $existingLines.Count -eq 0
-if (-not $needsEnv -and -not $Reconfigure) {
-    Write-Host "Conservando .env existente '$envFile' (usá -Reconfigure para cambiarlo)."
+$hasEnvOverrides = $bound.ContainsKey('DeviceProfile') -or $bound.ContainsKey('ScaleFactor') -or
+    $bound.ContainsKey('ScaleFactorValidationId') -or $bound.ContainsKey('Provisional') -or
+    $bound.ContainsKey('MeasurementUnit')
+if (-not $needsEnv -and -not $Reconfigure -and -not $hasEnvOverrides) {
+    Write-Host "Conservando .env existente '$envFile' (usá -Reconfigure, -DeviceProfile o un override para cambiarlo)."
 }
 
 $current = @{}
-foreach ($key in @('SERIAL_PORT', 'SCALE_FACTOR', 'SCALE_FACTOR_VALIDATION_ID', 'SCALE_FACTOR_PROVISIONAL',
+foreach ($key in @('DEVICE_PROFILE', 'SERIAL_PORT', 'SCALE_FACTOR', 'SCALE_FACTOR_VALIDATION_ID', 'SCALE_FACTOR_PROVISIONAL',
                    'MEASUREMENT_UNIT', 'ALLOWED_ORIGINS', 'WS_AUTH_TOKEN', 'WS_PORT')) {
     $current[$key] = Get-EnvValue -Lines $existingLines -Key $key
 }
 
+$deviceProfileValue = Resolve-Value -Bound $bound -Name 'DeviceProfile' -Current $current['DEVICE_PROFILE'] -Default 'torque_comparator@1' -Prompt 'DEVICE_PROFILE (<perfil>@<version>)'
+$profileMatch = [regex]::Match($deviceProfileValue, '^([A-Za-z0-9][A-Za-z0-9_-]*)@([1-9]\d*)$')
+if (-not $profileMatch.Success) {
+    throw "DEVICE_PROFILE inválido: '$deviceProfileValue'. Formato esperado: <profile_id>@<version> (ej. torque_comparator@1)."
+}
+$profileFile = Join-Path (Join-Path $serviceRoot 'profiles') "$($profileMatch.Groups[1].Value).v$($profileMatch.Groups[2].Value).json"
+if (-not (Test-Path $profileFile -PathType Leaf)) {
+    throw "No se encontró el perfil '$profileFile'. Ejecutá 'npm run profile:validate' para ver los perfiles disponibles."
+}
 $serialPortValue = Resolve-Value -Bound $bound -Name 'SerialPort' -Current $current['SERIAL_PORT'] -Default 'COM3' -Prompt 'Puerto COM'
-$scaleValue = Resolve-Value -Bound $bound -Name 'ScaleFactor' -Current $current['SCALE_FACTOR'] -Default '0.1' -Prompt 'SCALE_FACTOR'
-$validationValue = Resolve-Value -Bound $bound -Name 'ScaleFactorValidationId' -Current $current['SCALE_FACTOR_VALIDATION_ID'] -Default 'VAL-FACTOR-2026-11-29-01' -Prompt 'SCALE_FACTOR_VALIDATION_ID'
-$provisionalValue = Resolve-Value -Bound $bound -Name 'Provisional' -Current $current['SCALE_FACTOR_PROVISIONAL'] -Default 'false' -Prompt 'SCALE_FACTOR_PROVISIONAL (true/false)'
-$unitValue = Resolve-Value -Bound $bound -Name 'MeasurementUnit' -Current $current['MEASUREMENT_UNIT'] -Default 'N·m' -Prompt 'MEASUREMENT_UNIT'
 $originsValue = Resolve-Value -Bound $bound -Name 'AllowedOrigins' -Current $current['ALLOWED_ORIGINS'] -Default 'http://localhost:3000,http://127.0.0.1:3000' -Prompt 'ALLOWED_ORIGINS'
 $wsPortValue = Resolve-Value -Bound $bound -Name 'WsPort' -Current $current['WS_PORT'] -Default '8765' -Prompt 'WS_PORT'
 
@@ -150,33 +164,69 @@ if ($ShowToken) {
     Write-Host "WS_AUTH_TOKEN actual: $tokenValue"
 }
 
-$parsedScale = 0.0
-if (-not [double]::TryParse($scaleValue, [ref]$parsedScale) -or $parsedScale -le 0) {
-    throw "SCALE_FACTOR debe ser un número positivo (se obtuvo '$scaleValue')."
-}
-if ([string]::IsNullOrWhiteSpace($validationValue)) {
-    throw 'SCALE_FACTOR_VALIDATION_ID es obligatorio; identifica la validación documentada del coeficiente.'
-}
 if ($tokenValue.Length -lt 16 -or $tokenValue -match 'cambia-este-token|reemplazar-por-token') {
     throw 'WS_AUTH_TOKEN es un placeholder o tiene menos de 16 caracteres. Reemplazarlo antes de desplegar.'
 }
-$isProvisional = $provisionalValue -match '^(?i:true|1|yes)$'
-if ($isProvisional -or $validationValue -match '^PROVISIONAL-') {
-    Write-Warning 'El factor sigue marcado como provisional: el frontend exigirá la confirmación del operador. Revisá docs/scale-factor-validation.md antes de certificar.'
+
+# Overrides opcionales del factor por defecto: solo se escriben si se pasaron
+# explícitamente. Los factores por prefijo y las actas viven en profiles/*.json.
+$overrideEntries = @{}
+if ($bound.ContainsKey('ScaleFactor')) {
+    $parsedScale = 0.0
+    if (-not [double]::TryParse([string]$ScaleFactor, [ref]$parsedScale) -or $parsedScale -le 0) {
+        throw "SCALE_FACTOR debe ser un número positivo (se obtuvo '$ScaleFactor')."
+    }
+    $overrideEntries['SCALE_FACTOR'] = [string]$ScaleFactor
+}
+if ($bound.ContainsKey('ScaleFactorValidationId')) {
+    if ([string]::IsNullOrWhiteSpace([string]$ScaleFactorValidationId)) {
+        throw 'SCALE_FACTOR_VALIDATION_ID es obligatorio; identifica la validación documentada del coeficiente.'
+    }
+    $overrideEntries['SCALE_FACTOR_VALIDATION_ID'] = [string]$ScaleFactorValidationId
+}
+if ($bound.ContainsKey('Provisional')) {
+    $overrideEntries['SCALE_FACTOR_PROVISIONAL'] = if ($Provisional) { 'true' } else { 'false' }
+}
+if ($bound.ContainsKey('MeasurementUnit')) {
+    $overrideEntries['MEASUREMENT_UNIT'] = [string]$MeasurementUnit
+}
+$profileObject = Get-Content $profileFile -Raw -Encoding UTF8 | ConvertFrom-Json
+$metrologyEntries = @($profileObject.metrology.frame_profiles.PSObject.Properties | ForEach-Object { $_.Value })
+$metrologyEntries += $profileObject.metrology.default
+$provisionalInProfile = @($metrologyEntries | Where-Object {
+    $_.scale_factor_provisional -eq $true -or
+    ([string]$_.scale_factor_validation_id) -match '^PROVISIONAL-'
+}).Count -gt 0
+$validationForWarning = if ($overrideEntries.ContainsKey('SCALE_FACTOR_VALIDATION_ID')) {
+    $overrideEntries['SCALE_FACTOR_VALIDATION_ID']
+} else {
+    $current['SCALE_FACTOR_VALIDATION_ID']
+}
+$provisionalForWarning = $provisionalInProfile -or
+    ($overrideEntries.ContainsKey('SCALE_FACTOR_PROVISIONAL') -and $overrideEntries['SCALE_FACTOR_PROVISIONAL'] -eq 'true') -or
+    ($validationForWarning -match '^PROVISIONAL-')
+if ($provisionalForWarning) {
+    Write-Warning 'Hay factores provisionales declarados: el frontend exigirá la confirmación del operador. Revisá docs/protocol-registry.md antes de certificar.'
+}
+if (-not $needsEnv -and $current['DEVICE_PROFILE'] -and $current['DEVICE_PROFILE'] -ne $deviceProfileValue) {
+    $legacyKeys = @('SCALE_FACTOR', 'SCALE_FACTOR_VALIDATION_ID', 'SCALE_FACTOR_PROVISIONAL', 'MEASUREMENT_UNIT', 'DEVICE_ID') |
+        Where-Object { $current[$_] -ne $null }
+    if ($legacyKeys.Count -gt 0) {
+        Write-Warning "El .env actual conserva overrides del perfil anterior ($($legacyKeys -join ', ')): tienen prioridad sobre el factor por defecto del perfil '$deviceProfileValue'. Quitálos del .env si querés usar los valores del perfil."
+    }
 }
 
-if ($needsEnv -or $Reconfigure) {
+$updateEnv = $needsEnv -or $Reconfigure -or $bound.ContainsKey('DeviceProfile') -or $overrideEntries.Count -gt 0
+if ($updateEnv) {
     $lines = if ($needsEnv) { @(Get-Content $templateFile) } else { $existingLines }
     $entries = @{
-        'SERIAL_PORT'                = $serialPortValue
-        'SCALE_FACTOR'               = $scaleValue
-        'SCALE_FACTOR_VALIDATION_ID' = $validationValue
-        'SCALE_FACTOR_PROVISIONAL'   = if ($isProvisional) { 'true' } else { 'false' }
-        'MEASUREMENT_UNIT'           = $unitValue
-        'ALLOWED_ORIGINS'            = $originsValue
-        'WS_AUTH_TOKEN'              = $tokenValue
-        'WS_PORT'                    = $wsPortValue
+        'DEVICE_PROFILE'  = $deviceProfileValue
+        'SERIAL_PORT'     = $serialPortValue
+        'ALLOWED_ORIGINS' = $originsValue
+        'WS_AUTH_TOKEN'   = $tokenValue
+        'WS_PORT'         = $wsPortValue
     }
+    foreach ($key in $overrideEntries.Keys) { $entries[$key] = $overrideEntries[$key] }
     Write-EnvFile -Path $envFile -Lines (Set-EnvEntries -Lines $lines -Entries $entries)
     Write-Host ".env actualizado: '$envFile' (ignorado por git; no se commitea)."
 }
@@ -205,6 +255,7 @@ try {
     if (-not $SkipInstall) {
         Invoke-Checked -Command $npmCommand.Source -Arguments @('ci') -Label 'Instalando dependencias (npm ci)'
     }
+    Invoke-Checked -Command $npmCommand.Source -Arguments @('run', 'profile:validate') -Label 'Validando perfiles y actas (npm run profile:validate)'
     Invoke-Checked -Command $npmCommand.Source -Arguments @('run', 'build') -Label 'Compilando (npm run build)'
     if (-not $SkipTests) {
         Invoke-Checked -Command $npmCommand.Source -Arguments @('test') -Label 'Pruebas y simulación (npm test)'
@@ -234,4 +285,4 @@ if (-not $SkipTask) {
     }
 }
 
-Write-Host "`nDespliegue listo. En el frontend, abrí una calibración de torque, ingresá el token en el panel serial y verificá que muestre el puerto '$serialPortValue' y el factor configurado. El origen '$originsValue' debe incluir la URL exacta de Vercel."
+Write-Host "`nDespliegue listo. Perfil activo: '$deviceProfileValue'. En el frontend, abrí la calibración correspondiente, ingresá el token en el panel serial y verificá que muestre el puerto '$serialPortValue', el perfil y el factor configurado. El origen '$originsValue' debe incluir la URL exacta de Vercel."

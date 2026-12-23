@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "profile_id": "torque_comparator",
+  "profile_version": 1,
+  "device_id": "torque_comparator",
+  "display_name": "Comprobador de Torque",
+  "serial": {
+    "baud_rate": 9600,
+    "data_bits": 8,
+    "parity": "none",
+    "stop_bits": 1,
+    "flow_control": "none",
+    "terminator_hex": "0D"
+  },
+  "codec": {
+    "type": "delimited_ascii",
+    "start_byte": "02",
+    "terminator_byte": "0D",
+    "max_frame_length": 64,
+    "max_buffer_size": 4096,
+    "stale_partial_frame_ms": 60000,
+    "value_pattern": "^ *[0-9]+$",
+    "prefixes": ["02914220", "0291c220", "0292d0", "029250"]
+  },
+  "metrology": {
+    "unit": "N·m",
+    "default": {
+      "scale_factor": 0.1,
+      "scale_factor_validation_id": "VAL-FACTOR-2026-11-29-01",
+      "scale_factor_provisional": false
+    },
+    "frame_profiles": {
+      "02914220": {
+        "scale_factor": 0.1,
+        "scale_factor_validation_id": "VAL-FACTOR-2026-11-29-01",
+        "scale_factor_provisional": false
+      },
+      "0291c220": {
+        "scale_factor": 0.1,
+        "scale_factor_validation_id": "PROVISIONAL-COM5-0291C220-2026-12-11",
+        "scale_factor_provisional": true
+      },
+      "0292d0": {
+        "scale_factor": 0.01,
+        "scale_factor_validation_id": "PROVISIONAL-COM3-0292D0-2026-12-08",
+        "scale_factor_provisional": true
+      },
+      "029250": {
+        "scale_factor": 0.01,
+        "scale_factor_validation_id": "PROVISIONAL-COM5-029250-2026-12-14",
+        "scale_factor_provisional": true
+      }
+    }
+  },
+  "target": {
+    "category": "torque",
+    "adapter": "torque_grid",
+    "grid_id": "grid_torque_matrix"
+  },
+  "simulation": {
+    "fixture": "fixtures/captura_serial_01.bin"
+  }
+}

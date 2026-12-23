@@ -38,10 +38,13 @@ import DynamicGrid, {
   type GridData,
 } from "@/components/calibration/DynamicGrid";
 import { SerialBridgePanel } from "@/components/calibration/SerialBridgePanel";
-import { EntitySelectorModal, type EntityField } from "@/components/calibration/EntitySelectorModal";
+import {
+  EntitySelectorModal,
+  type EntityField,
+} from "@/components/calibration/EntitySelectorModal";
 import { isSameCategory } from "@/lib/categoryUtils";
 import { useSerialBridge } from "@/lib/useSerialBridge";
-import { canAcceptSerialReading } from "@/lib/serialReadingPolicy";
+import { resolveSerialReadingAdapter } from "@/lib/serialReadingPolicy";
 import { writeReadingAt } from "@/lib/gridReadings";
 import {
   TORQUE_UNITS,
@@ -77,7 +80,12 @@ const READONLY_META_FIELDS = new Set([
 const DRAFT_KEY = "ndt_active_draft";
 
 const CLIENT_SELECTOR_FIELDS: EntityField[] = [
-  { key: "company_name", label: "Nombre de la Empresa", required: true, maxLength: 255 },
+  {
+    key: "company_name",
+    label: "Nombre de la Empresa",
+    required: true,
+    maxLength: 255,
+  },
   { key: "tax_id", label: "RIF", maxLength: 50 },
   { key: "contact_name", label: "Persona de Contacto", maxLength: 255 },
   { key: "address", label: "Dirección" },
@@ -97,11 +105,21 @@ const METHOD_SELECTOR_FIELDS: EntityField[] = [
 ];
 
 const INSTRUMENT_SELECTOR_FIELDS: EntityField[] = [
-  { key: "internal_code", label: "Código Interno", required: true, maxLength: 100 },
+  {
+    key: "internal_code",
+    label: "Código Interno",
+    required: true,
+    maxLength: 100,
+  },
   { key: "name", label: "Nombre", required: true, maxLength: 255 },
   { key: "brand", label: "Marca", required: true, maxLength: 255 },
   { key: "model", label: "Modelo", required: true, maxLength: 255 },
-  { key: "serial_number", label: "Número de Serie", required: true, maxLength: 255 },
+  {
+    key: "serial_number",
+    label: "Número de Serie",
+    required: true,
+    maxLength: 255,
+  },
   { key: "category", label: "Categoría", required: true, maxLength: 100 },
   { key: "unit", label: "Unidad", required: true, maxLength: 50 },
   { key: "resolution", label: "Resolución", type: "number", required: true },
@@ -110,22 +128,64 @@ const INSTRUMENT_SELECTOR_FIELDS: EntityField[] = [
 ];
 
 const STANDARD_SELECTOR_FIELDS: EntityField[] = [
-  { key: "internal_code", label: "Código Interno", required: true, createOnly: true, maxLength: 100 },
+  {
+    key: "internal_code",
+    label: "Código Interno",
+    required: true,
+    createOnly: true,
+    maxLength: 100,
+  },
   { key: "name", label: "Nombre del Patrón", required: true, maxLength: 255 },
   { key: "brand", label: "Marca / Fabricante", required: true, maxLength: 255 },
   { key: "model", label: "Modelo", required: true, maxLength: 255 },
-  { key: "serial_number", label: "Número de Serie", required: true, maxLength: 255 },
+  {
+    key: "serial_number",
+    label: "Número de Serie",
+    required: true,
+    maxLength: 255,
+  },
   { key: "category", label: "Categoría", required: true, maxLength: 100 },
   { key: "unit", label: "Unidad de Medida", required: true, maxLength: 50 },
   { key: "resolution", label: "Resolución", type: "number", required: true },
-  { key: "uncertainty_u", label: "Incertidumbre U", type: "number", required: true },
+  {
+    key: "uncertainty_u",
+    label: "Incertidumbre U",
+    type: "number",
+    required: true,
+  },
   { key: "k_factor", label: "Factor k", type: "number", required: true },
   { key: "is_certified", label: "Patrón certificado", type: "checkbox" },
-  { key: "certificate_number", label: "N° de Certificado", requiredWhen: (form) => form.is_certified === "true" },
-  { key: "calibration_date", label: "Fecha de Calibración", type: "date", requiredWhen: (form) => form.is_certified === "true" },
-  { key: "expiry_date", label: "Fecha de Vencimiento", type: "date", requiredWhen: (form) => form.is_certified === "true" },
-  { key: "calibrated_by_lab", label: "Laboratorio Calibrador", requiredWhen: (form) => form.is_certified === "true" },
-  { key: "oiml_class", label: "Clase OIML", type: "select", options: ["E1","E2","F1","F2","M1","M2","M3"].map((value) => ({value, label: value})) },
+  {
+    key: "certificate_number",
+    label: "N° de Certificado",
+    requiredWhen: (form) => form.is_certified === "true",
+  },
+  {
+    key: "calibration_date",
+    label: "Fecha de Calibración",
+    type: "date",
+    requiredWhen: (form) => form.is_certified === "true",
+  },
+  {
+    key: "expiry_date",
+    label: "Fecha de Vencimiento",
+    type: "date",
+    requiredWhen: (form) => form.is_certified === "true",
+  },
+  {
+    key: "calibrated_by_lab",
+    label: "Laboratorio Calibrador",
+    requiredWhen: (form) => form.is_certified === "true",
+  },
+  {
+    key: "oiml_class",
+    label: "Clase OIML",
+    type: "select",
+    options: ["E1", "E2", "F1", "F2", "M1", "M2", "M3"].map((value) => ({
+      value,
+      label: value,
+    })),
+  },
 ];
 
 /**
@@ -143,8 +203,7 @@ function rebuildGridData(
     if (rows.length === 0) continue;
     const gridData: GridData = {};
     const indicesMap = rawPayload.__grid_row_indices as
-      | Record<string, number[]>
-      | undefined;
+      Record<string, number[]> | undefined;
     const originalIndices = Array.isArray(indicesMap?.[grid.id])
       ? indicesMap[grid.id]
       : null;
@@ -242,7 +301,8 @@ function mergeSerialTraceIntoGridData(
   if (!torqueGrid) return recovered;
 
   const readingKey =
-    torqueGrid.columns.find((c) => c.type === "number_array")?.key ?? "readings";
+    torqueGrid.columns.find((c) => c.type === "number_array")?.key ??
+    "readings";
   const gridId = torqueGrid.id;
   const gridData: GridData = { ...(recovered[gridId] ?? {}) };
 
@@ -393,7 +453,8 @@ export default function NewCalibrationPage() {
   const [showMethodSelector, setShowMethodSelector] = useState(false);
   const [showInstrumentSelector, setShowInstrumentSelector] = useState(false);
   const [showStandardSelector, setShowStandardSelector] = useState(false);
-  const [showHumidityStandardSelector, setShowHumidityStandardSelector] = useState(false);
+  const [showHumidityStandardSelector, setShowHumidityStandardSelector] =
+    useState(false);
 
   const handleClientCreated = async (created: Client) => {
     await queryClient.invalidateQueries({ queryKey: ["clients"] });
@@ -841,15 +902,15 @@ export default function NewCalibrationPage() {
     isFetching: loadingSchema,
     isError: schemaLoadError,
   } = useQuery<ProcedureSchema | null>({
-      queryKey: ["schema", baseSchemaCode],
-      queryFn: () =>
-        api
-          .get(`/calibration/schemas/${baseSchemaCode}`)
-          .then((res) => res.data.schema),
-      enabled: !!baseSchemaCode,
-      staleTime: 0, // always re-fetch on mount to pick up schema changes
-      gcTime: 0, // don't keep stale data in memory
-    });
+    queryKey: ["schema", baseSchemaCode],
+    queryFn: () =>
+      api
+        .get(`/calibration/schemas/${baseSchemaCode}`)
+        .then((res) => res.data.schema),
+    enabled: !!baseSchemaCode,
+    staleTime: 0, // always re-fetch on mount to pick up schema changes
+    gcTime: 0, // don't keep stale data in memory
+  });
 
   // ─── Derived ───
   const selectedStd = standards.find(
@@ -1189,6 +1250,10 @@ export default function NewCalibrationPage() {
         frame_hex: measurement.frame_hex,
         source: measurement.source,
         timestamp: measurement.timestamp,
+        device_id: measurement.device_id,
+        profile_id: measurement.profile_id,
+        profile_version: measurement.profile_version,
+        codec_id: measurement.codec_id,
         status,
         reason,
       });
@@ -1215,18 +1280,26 @@ export default function NewCalibrationPage() {
       const targetRow = gridDataMapRef.current[gridId]?.[pointIndex];
 
       if (!targetRow) {
-        reject(`El punto seleccionado (P${pointIndex + 1}) no existe en la grilla actual.`, pointIndex);
+        reject(
+          `El punto seleccionado (P${pointIndex + 1}) no existe en la grilla actual.`,
+          pointIndex,
+        );
         return;
       }
 
       const maxReps = torqueGrid?.settings?.max_iterations ?? 15;
       if (repIndex >= maxReps) {
-        reject(`El punto P${pointIndex + 1} alcanzó el máximo de ${maxReps} repeticiones.`, pointIndex, targetRow.nominal_value || "");
+        reject(
+          `El punto P${pointIndex + 1} alcanzó el máximo de ${maxReps} repeticiones.`,
+          pointIndex,
+          targetRow.nominal_value || "",
+        );
         return;
       }
 
-      const existingReading = (targetRow.readings || "").split(",")[repIndex] ?? "";
-      const decision = canAcceptSerialReading({
+      const existingReading =
+        (targetRow.readings || "").split(",")[repIndex] ?? "";
+      const decision = resolveSerialReadingAdapter(measurement).accept({
         measurement,
         readingUnit: activeReadingUnit,
         instrumentUnit: selectedInst?.unit,
@@ -1272,7 +1345,13 @@ export default function NewCalibrationPage() {
 
       setSerialTraceability((prev) => [
         ...prev,
-        traceEntry("accepted", null, pointIndex, targetRow.nominal_value || "", decision.value),
+        traceEntry(
+          "accepted",
+          null,
+          pointIndex,
+          targetRow.nominal_value || "",
+          decision.value,
+        ),
       ]);
 
       const nextRepIndex = repIndex + 1;
@@ -1339,7 +1418,11 @@ export default function NewCalibrationPage() {
           const prevAutoNominal =
             prevAutoCapacity !== null
               ? parseFloat(
-                  convertTorque((prevAutoCapacity * pct) / 100, from, to).toFixed(6),
+                  convertTorque(
+                    (prevAutoCapacity * pct) / 100,
+                    from,
+                    to,
+                  ).toFixed(6),
                 )
               : null;
           const matchesPrevAuto =
@@ -1659,13 +1742,18 @@ export default function NewCalibrationPage() {
       try {
         await api.put(`/calibration/sessions/${activeSessionId}`, {
           raw_payload: buildPayload(),
-          calibration_method_id: selectedMethod ? parseInt(selectedMethod) : null,
+          calibration_method_id: selectedMethod
+            ? parseInt(selectedMethod)
+            : null,
           // Las unidades viajan junto al payload: al cambiar la unidad de
           // lectura se convierten los valores de la grilla, y ambas cosas
           // deben persistir en el mismo request (si no, el backend
           // interpretaría los valores convertidos con la unidad vieja).
           ...(isTorque
-            ? { reading_unit: readingUnit || null, report_unit: reportUnit || null }
+            ? {
+                reading_unit: readingUnit || null,
+                report_unit: reportUnit || null,
+              }
             : {}),
         });
         setLastSavedAt(new Date());
@@ -1837,7 +1925,10 @@ export default function NewCalibrationPage() {
         next_calibration_date: sessionBody.next_calibration_date,
         raw_payload: payload,
         ...(isTorque
-          ? { reading_unit: readingUnit || null, report_unit: reportUnit || null }
+          ? {
+              reading_unit: readingUnit || null,
+              report_unit: reportUnit || null,
+            }
           : {}),
       });
       setLastSavedAt(new Date());
@@ -1855,7 +1946,9 @@ export default function NewCalibrationPage() {
   // ─── Submit for calculation ───
   const handleSubmit = async () => {
     if (isRecoveringRef.current) {
-      toast.error("Espera a que termine de cargar el borrador antes de procesar.");
+      toast.error(
+        "Espera a que termine de cargar el borrador antes de procesar.",
+      );
       return;
     }
     if (!validateFields()) return;
@@ -1881,9 +1974,14 @@ export default function NewCalibrationPage() {
         setActiveSessionId(sessionId);
       } else {
         await api.put(`/calibration/sessions/${sessionId}`, {
-          calibration_method_id: selectedMethod ? parseInt(selectedMethod) : null,
+          calibration_method_id: selectedMethod
+            ? parseInt(selectedMethod)
+            : null,
           ...(isTorque
-            ? { reading_unit: readingUnit || null, report_unit: reportUnit || null }
+            ? {
+                reading_unit: readingUnit || null,
+                report_unit: reportUnit || null,
+              }
             : {}),
         });
       }
@@ -2278,11 +2376,16 @@ export default function NewCalibrationPage() {
                   aria-label="Seleccionar patrón de humedad"
                 >
                   <span className="truncate">
-                    {humidityStandards.find((s) => String(s.id) === selectedStandard2)
+                    {humidityStandards.find(
+                      (s) => String(s.id) === selectedStandard2,
+                    )
                       ? `${humidityStandards.find((s) => String(s.id) === selectedStandard2)?.internal_code} — ${humidityStandards.find((s) => String(s.id) === selectedStandard2)?.name}`
                       : "— Seleccione Patrón de HR —"}
                   </span>
-                  <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
+                  <ChevronDown
+                    size={14}
+                    style={{ color: "var(--text-muted)" }}
+                  />
                 </button>
                 {selectedInst &&
                   !selectedInst.metadata?.factory_standard_humidity_id && (
@@ -2497,13 +2600,15 @@ export default function NewCalibrationPage() {
                 className="mt-0.5 shrink-0"
                 style={{ color: "var(--color-error, #dc2626)" }}
               />
-              <span className="text-[11px]" style={{ color: "var(--text-main)" }}>
+              <span
+                className="text-[11px]"
+                style={{ color: "var(--text-main)" }}
+              >
                 No hay un procedimiento de calibración activo configurado para
                 la categoría &quot;{selectedInst?.category}&quot; de este
-                instrumento. Verifica que exista un{" "}
-                <code>ProcedureSchema</code> con esa categoría y que esté
-                activo, o revisa que la categoría del instrumento coincida con
-                la del procedimiento.
+                instrumento. Verifica que exista un <code>ProcedureSchema</code>{" "}
+                con esa categoría y que esté activo, o revisa que la categoría
+                del instrumento coincida con la del procedimiento.
               </span>
             </div>
           )}
@@ -2522,7 +2627,10 @@ export default function NewCalibrationPage() {
                 className="mt-0.5 shrink-0"
                 style={{ color: "var(--color-error, #dc2626)" }}
               />
-              <span className="text-[11px]" style={{ color: "var(--text-main)" }}>
+              <span
+                className="text-[11px]"
+                style={{ color: "var(--text-main)" }}
+              >
                 No se pudo cargar el procedimiento &quot;{baseSchemaCode}&quot;.
                 Verifica que exista y esté activo en el sistema.
               </span>
@@ -2767,7 +2875,8 @@ export default function NewCalibrationPage() {
                                       ? "Certificado"
                                       : standardSlopeSource === "grade_table"
                                         ? "⚠ Tabla ISO 3650, no verificado"
-                                        : standardSlopeSource === "manual_estimate"
+                                        : standardSlopeSource ===
+                                            "manual_estimate"
                                           ? "⚠ Estimación manual"
                                           : "⚠ Sin origen declarado"}
                                   </span>
@@ -2821,10 +2930,13 @@ export default function NewCalibrationPage() {
                         aria-label="Seleccionar cliente"
                       >
                         <span className="truncate">
-                          {clients.find((c) => String(c.id) === selectedClient)?.company_name ||
-                            "— Sin cliente asociado —"}
+                          {clients.find((c) => String(c.id) === selectedClient)
+                            ?.company_name || "— Sin cliente asociado —"}
                         </span>
-                        <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
+                        <ChevronDown
+                          size={14}
+                          style={{ color: "var(--text-muted)" }}
+                        />
                       </button>
                     </div>
 
@@ -2843,10 +2955,13 @@ export default function NewCalibrationPage() {
                       >
                         <span className="truncate">
                           {calibrationLocations.find(
-                            (l) => String(l.id) === selectedLocation
+                            (l) => String(l.id) === selectedLocation,
                           )?.name || "— Seleccionar lugar —"}
                         </span>
-                        <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
+                        <ChevronDown
+                          size={14}
+                          style={{ color: "var(--text-muted)" }}
+                        />
                       </button>
                     </div>
 
@@ -2855,7 +2970,8 @@ export default function NewCalibrationPage() {
                         className="text-[10px] font-medium uppercase tracking-wider"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        M&eacute;todo de Calibraci&oacute;n <span className="text-red-500">*</span>
+                        M&eacute;todo de Calibraci&oacute;n{" "}
+                        <span className="text-red-500">*</span>
                       </label>
                       <button
                         type="button"
@@ -2865,10 +2981,13 @@ export default function NewCalibrationPage() {
                       >
                         <span className="truncate">
                           {calibrationMethods.find(
-                            (m) => String(m.id) === selectedMethod
+                            (m) => String(m.id) === selectedMethod,
                           )?.name || "— Seleccionar método —"}
                         </span>
-                        <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
+                        <ChevronDown
+                          size={14}
+                          style={{ color: "var(--text-muted)" }}
+                        />
                       </button>
                     </div>
                   </div>
@@ -3267,9 +3386,16 @@ export default function NewCalibrationPage() {
               endpoint="/instruments"
               responseKey="instrument"
               canManage
-              getLabel={(instrument) => `${instrument.internal_code} — ${instrument.name}`}
+              getLabel={(instrument) =>
+                `${instrument.internal_code} — ${instrument.name}`
+              }
               getSecondary={(instrument) =>
-                [instrument.brand, instrument.model, instrument.category, instrument.unit]
+                [
+                  instrument.brand,
+                  instrument.model,
+                  instrument.category,
+                  instrument.unit,
+                ]
                   .filter(Boolean)
                   .join(" · ")
               }
@@ -3291,9 +3417,14 @@ export default function NewCalibrationPage() {
               fields={STANDARD_SELECTOR_FIELDS}
               endpoint="/standards"
               responseKey="standard"
-              initialForm={{ category: selectedInst?.category ?? "", is_certified: "false" }}
+              initialForm={{
+                category: selectedInst?.category ?? "",
+                is_certified: "false",
+              }}
               canManage
-              isItemDisabled={(standard) => !(standard.is_usable_in_calibration ?? true)}
+              isItemDisabled={(standard) =>
+                !(standard.is_usable_in_calibration ?? true)
+              }
               disabledReason={(standard) =>
                 !standard.is_certified
                   ? "No disponible: patrón sin certificar"
@@ -3301,7 +3432,9 @@ export default function NewCalibrationPage() {
                     ? "No disponible: patrón vencido"
                     : ""
               }
-              getLabel={(standard) => `${standard.internal_code} — ${standard.name}`}
+              getLabel={(standard) =>
+                `${standard.internal_code} — ${standard.name}`
+              }
               getSecondary={(standard) =>
                 [
                   `Vence: ${standard.expiry_date?.slice(0, 10) || "—"}`,
@@ -3329,7 +3462,9 @@ export default function NewCalibrationPage() {
               responseKey="standard"
               initialForm={{ category: "humedad", is_certified: "false" }}
               canManage
-              isItemDisabled={(standard) => !(standard.is_usable_in_calibration ?? true)}
+              isItemDisabled={(standard) =>
+                !(standard.is_usable_in_calibration ?? true)
+              }
               disabledReason={(standard) =>
                 !standard.is_certified
                   ? "No disponible: patrón sin certificar"
@@ -3337,7 +3472,9 @@ export default function NewCalibrationPage() {
                     ? "No disponible: patrón vencido"
                     : ""
               }
-              getLabel={(standard) => `${standard.internal_code} — ${standard.name}`}
+              getLabel={(standard) =>
+                `${standard.internal_code} — ${standard.name}`
+              }
               getSecondary={(standard) =>
                 [
                   `Vence: ${standard.expiry_date?.slice(0, 10) || "—"}`,
@@ -3451,7 +3588,9 @@ export default function NewCalibrationPage() {
                         .map((s) => s.trim());
                       const firstEmpty = reps.findIndex((s) => s === "");
                       const targetRep =
-                        firstEmpty !== -1 ? firstEmpty : reps.filter(Boolean).length;
+                        firstEmpty !== -1
+                          ? firstEmpty
+                          : reps.filter(Boolean).length;
                       updateSelectedSerialCell({
                         pointIndex: idx,
                         repIndex: targetRep,
@@ -3483,12 +3622,14 @@ export default function NewCalibrationPage() {
                       notApplicable={notApplicableGrids.has(grid.id)}
                       onToggleNotApplicable={toggleNotApplicable}
                       activeSerialCell={
-                        isTorque && grid.id === (torqueGrid?.id ?? "grid_torque_matrix")
+                        isTorque &&
+                        grid.id === (torqueGrid?.id ?? "grid_torque_matrix")
                           ? selectedSerialCell
                           : null
                       }
                       onSelectSerialCell={
-                        isTorque && grid.id === (torqueGrid?.id ?? "grid_torque_matrix")
+                        isTorque &&
+                        grid.id === (torqueGrid?.id ?? "grid_torque_matrix")
                           ? (cell) => {
                               updateSelectedSerialCell(cell);
                               setSerialUnassociatedWarning(null);
@@ -3598,7 +3739,9 @@ export default function NewCalibrationPage() {
                   points={budgetResult.points || []}
                   functions={budgetResult.functions}
                   unit={
-                    isTorque ? readingUnit || selectedInst?.unit : selectedInst?.unit
+                    isTorque
+                      ? readingUnit || selectedInst?.unit
+                      : selectedInst?.unit
                   }
                   procedureCode={procedureCode}
                 />

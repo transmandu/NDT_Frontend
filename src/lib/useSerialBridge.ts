@@ -9,6 +9,7 @@ import {
 } from "react";
 import toast from "react-hot-toast";
 import type {
+  SerialActiveProfile,
   SerialConnectionState,
   SerialMeasurement,
   SerialPortInfo,
@@ -36,6 +37,11 @@ interface UseSerialBridgeOptions {
 function isSerialMeasurement(value: unknown): value is SerialMeasurement {
   if (!value || typeof value !== "object") return false;
   const m = value as Record<string, unknown>;
+  const optionalNumber = (field: unknown) =>
+    field === undefined ||
+    (typeof field === "number" && Number.isFinite(field));
+  const optionalString = (field: unknown) =>
+    field === undefined || typeof field === "string";
   return (
     typeof m.reading_id === "string" &&
     typeof m.measured_value === "number" &&
@@ -45,8 +51,29 @@ function isSerialMeasurement(value: unknown): value is SerialMeasurement {
     typeof m.frame_hex === "string" &&
     typeof m.timestamp === "string" &&
     typeof m.scale_factor === "number" &&
-    (m.source === "serial_port" || m.source === "simulator")
+    (m.source === "serial_port" || m.source === "simulator") &&
+    optionalNumber(m.schema_version) &&
+    optionalString(m.device_id) &&
+    optionalString(m.profile_id) &&
+    optionalNumber(m.profile_version) &&
+    optionalString(m.codec_id) &&
+    optionalString(m.target_adapter)
   );
+}
+
+function extractActiveProfile(
+  status: SerialServiceStatus | null,
+): SerialActiveProfile | null {
+  if (!status?.profile_id || !status?.device_id) return null;
+  return {
+    device_id: status.device_id,
+    display_name: status.display_name,
+    profile_id: status.profile_id,
+    profile_version: status.profile_version ?? 1,
+    profile_hash: status.profile_hash,
+    profile_provisional: status.profile_provisional,
+    registered_frames: status.registered_frames,
+  };
 }
 
 export function useSerialBridge({
@@ -61,8 +88,9 @@ export function useSerialBridge({
     () => "",
   );
 
-  const [connectionState, setConnectionState] =
-    useState<SerialConnectionState>("service_disconnected");
+  const [connectionState, setConnectionState] = useState<SerialConnectionState>(
+    "service_disconnected",
+  );
   const [status, setStatus] = useState<SerialServiceStatus | null>(null);
   const [availablePorts, setAvailablePorts] = useState<SerialPortInfo[]>([]);
   const [lastMeasurement, setLastMeasurement] =
@@ -196,8 +224,7 @@ export function useSerialBridge({
             onMeasurementRef.current(msg.payload);
           } else if (msg.type === "serial.error" && msg.payload) {
             const errPayload = msg.payload as { message?: string };
-            const errMsg =
-              errPayload.message || "Error de comunicación serial";
+            const errMsg = errPayload.message || "Error de comunicación serial";
             setLastError(errMsg);
             setConnectionState("error");
             showErrorToast(errMsg);
@@ -241,7 +268,14 @@ export function useSerialBridge({
         setConnectionState("error");
       });
     }
-  }, [enabled, manualDisconnect, token, cleanupSocket, markProcessed, showErrorToast]);
+  }, [
+    enabled,
+    manualDisconnect,
+    token,
+    cleanupSocket,
+    markProcessed,
+    showErrorToast,
+  ]);
 
   useEffect(() => {
     connectRef.current = connect;
@@ -306,9 +340,12 @@ export function useSerialBridge({
     }
   }, []);
 
+  const activeProfile = extractActiveProfile(effectiveStatus);
+
   return {
     connectionState: effectiveConnectionState,
     status: effectiveStatus,
+    activeProfile,
     availablePorts,
     lastMeasurement,
     lastError,
