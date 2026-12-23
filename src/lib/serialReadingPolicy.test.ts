@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SerialMeasurement } from "../types/calibration";
-import { canAcceptSerialReading } from "./serialReadingPolicy";
+import {
+  canAcceptSerialReading,
+  describeSerialMeasurementTarget,
+  resolveSerialReadingAdapter,
+  torqueSerialAdapter,
+} from "./serialReadingPolicy";
 
 const measurement: SerialMeasurement = {
   reading_id: "frame-1",
@@ -112,6 +117,61 @@ describe("canAcceptSerialReading", () => {
     expect(canAcceptSerialReading(occupied)).toMatchObject({ accepted: false });
     expect(
       canAcceptSerialReading({ ...occupied, allowReplace: true })
+    ).toEqual({ accepted: true, value: 259 });
+  });
+});
+
+describe("SerialReadingAdapter", () => {
+  it("selecciona el adaptador por target_adapter, profile_id o por defecto", () => {
+    expect(resolveSerialReadingAdapter({ target_adapter: "torque_grid" })).toBe(
+      torqueSerialAdapter
+    );
+    expect(resolveSerialReadingAdapter({ profile_id: "torque_comparator" })).toBe(
+      torqueSerialAdapter
+    );
+    expect(
+      resolveSerialReadingAdapter({ profile_id: "legacy_device_without_profile" })
+    ).toBe(torqueSerialAdapter);
+  });
+
+  it("rechaza explícitamente un adaptador desconocido en vez de aplicar reglas de torque", () => {
+    const adapter = resolveSerialReadingAdapter({
+      target_adapter: "pressure_curve",
+    });
+    expect(adapter.adapterId).toBe("pressure_curve");
+    expect(adapter.describeTarget(measurement, "N·m")).toBeNull();
+    expect(adapter.accept(base)).toMatchObject({
+      accepted: false,
+      reason: expect.stringContaining("Adaptador serial no soportado"),
+    });
+  });
+
+  it("describe el valor de vista previa en la unidad activa y tolera unidades desconocidas", () => {
+    expect(describeSerialMeasurementTarget(measurement, "N·m")).toEqual({
+      value: 259,
+      unit: "N·m",
+    });
+    expect(describeSerialMeasurementTarget(measurement, "lbf·in")).toEqual({
+      value: 2292.34316,
+      unit: "lbf·in",
+    });
+    expect(describeSerialMeasurementTarget(measurement, null)).toEqual({
+      value: 259,
+      unit: "N·m",
+    });
+  });
+
+  it("conserva la política de torque con identidad de perfil en la lectura", () => {
+    const withProfile: SerialMeasurement = {
+      ...measurement,
+      schema_version: 1,
+      device_id: "torque_comparator",
+      profile_id: "torque_comparator",
+      profile_version: 1,
+      codec_id: "delimited_ascii",
+    };
+    expect(
+      resolveSerialReadingAdapter(withProfile).accept({ ...base, measurement: withProfile })
     ).toEqual({ accepted: true, value: 259 });
   });
 });

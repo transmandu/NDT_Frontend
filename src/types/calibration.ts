@@ -451,6 +451,15 @@ export interface SerialPortInfo {
 }
 
 export interface SerialServiceStatus {
+  /** Identidad del perfil activo del catálogo versionado (campos aditivos, v1+). */
+  schema_version?: number;
+  device_id?: string;
+  display_name?: string;
+  profile_id?: string;
+  profile_version?: number;
+  profile_hash?: string;
+  profile_provisional?: boolean;
+  registered_frames?: number;
   service_connected: boolean;
   device_connected: boolean;
   port: string;
@@ -466,7 +475,25 @@ export interface SerialServiceStatus {
   updated_at: string;
 }
 
+export interface SerialActiveProfile {
+  device_id: string;
+  display_name?: string;
+  profile_id: string;
+  profile_version: number;
+  profile_hash?: string;
+  profile_provisional?: boolean;
+  registered_frames?: number;
+}
+
 export interface SerialMeasurement {
+  /** Identidad del perfil que emitió la lectura (campos aditivos, v1+). */
+  schema_version?: number;
+  device_id?: string;
+  profile_id?: string;
+  profile_version?: number;
+  codec_id?: string;
+  /** Adaptador destino declarado por el perfil; por defecto `torque_grid`. */
+  target_adapter?: string;
   reading_id: string;
   device: string;
   raw_value: string;
@@ -496,6 +523,11 @@ export interface SerialTraceabilityEntry {
   frame_hex: string;
   source: 'serial_port' | 'simulator';
   timestamp: string;
+  /** Identidad del equipo/perfil que originó la lectura (campos aditivos, v1+). */
+  device_id?: string;
+  profile_id?: string;
+  profile_version?: number;
+  codec_id?: string;
   status: 'accepted' | 'rejected';
   reason?: string | null;
 }

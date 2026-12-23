@@ -18,7 +18,7 @@ import type {
   SerialPortInfo,
   SerialServiceStatus,
 } from "@/types/calibration";
-import { convertTorque, tryParseTorqueUnit } from "@/lib/torqueUnits";
+import { describeSerialMeasurementTarget } from "@/lib/serialReadingPolicy";
 
 export interface TorquePointOption {
   index: number;
@@ -123,24 +123,27 @@ export function SerialBridgePanel({
   const [tokenInput, setTokenInput] = useState("");
   const badge = STATE_BADGE[connectionState];
 
-  // Convertir última lectura a la unidad de lectura activa solo para vista previa
-  const displayMeasurementValue = (() => {
-    if (!lastMeasurement) return null;
-    const from = tryParseTorqueUnit(lastMeasurement.unit);
-    const to = tryParseTorqueUnit(activeReadingUnit);
-    if (!from || !to || from === to) {
-      return {
-        value: lastMeasurement.measured_value,
-        unit: lastMeasurement.unit,
-      };
-    }
-    return {
-      value: parseFloat(
-        convertTorque(lastMeasurement.measured_value, from, to).toFixed(6),
-      ),
-      unit: to,
-    };
-  })();
+  // Identidad declarada por el perfil activo, con fallback al texto histórico.
+  const deviceLabel =
+    status?.display_name ??
+    (status?.device_id ? `Dispositivo ${status.device_id}` : "Comprobador de Torque");
+  const profileLabel =
+    status?.profile_id && status?.profile_version
+      ? `${status.profile_id}@${status.profile_version}`
+      : null;
+  const profileDetails = [
+    profileLabel ? `Perfil: ${profileLabel}` : null,
+    typeof status?.registered_frames === "number"
+      ? `${status.registered_frames} tramas registradas`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  // Vista previa delegada al adaptador del perfil (sin lógica de torque en el panel).
+  const displayMeasurementValue = lastMeasurement
+    ? describeSerialMeasurementTarget(lastMeasurement, activeReadingUnit)
+    : null;
 
   const handleSaveToken = () => {
     if (!tokenInput.trim()) return;
@@ -183,7 +186,7 @@ export function SerialBridgePanel({
                 className="text-xs font-semibold"
                 style={{ color: "var(--text-main)" }}
               >
-                Puente Serial — Comprobador de Torque
+                Puente Serial — {deviceLabel}
               </span>
               <span
                 className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
@@ -218,10 +221,14 @@ export function SerialBridgePanel({
                   <strong className="font-mono">
                     {status.scale_factor_validation_id ?? "no informada"}
                   </strong>
-                  {status.scale_factor_provisional && (
+                  {(status.scale_factor_provisional ||
+                    status.profile_provisional) && (
                     <span className="ml-1" style={{ color: "#f59e0b" }}>
                       (PROVISIONAL)
                     </span>
+                  )}
+                  {profileDetails && (
+                    <span className="ml-1 opacity-80">· {profileDetails}</span>
                   )}
                   {typeof status.invalid_frames === "number" &&
                     status.invalid_frames > 0 && (
@@ -290,7 +297,7 @@ export function SerialBridgePanel({
               <button
                 type="button"
                 onClick={triggerSimulation}
-                className="h-7 px-2.5 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                className="h-7 px-2.5 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                 style={{
                   backgroundColor: "rgba(255, 165, 38, 0.15)",
                   color: "#FFA526",
@@ -323,7 +330,7 @@ export function SerialBridgePanel({
                 <button
                   type="button"
                   onClick={disconnect}
-                  className="h-7 px-2.5 rounded text-[11px] font-medium flex items-center gap-1 transition-colors"
+                  className="h-7 px-2.5 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
                   style={{
                     border: "1px solid var(--border-color)",
                     color: "var(--text-muted)",
@@ -357,7 +364,7 @@ export function SerialBridgePanel({
             value={tokenInput}
             onChange={(e) => setTokenInput(e.target.value)}
             placeholder="Token local del servicio serial..."
-            className="h-7 px-2 rounded input-theme text-xs flex-1 min-w-[200px]"
+            className="h-7 px-2 rounded input-theme text-xs flex-1 min-w-50"
           />
           <button
             type="button"
@@ -492,7 +499,10 @@ export function SerialBridgePanel({
             type="checkbox"
             checked={acceptProvisional}
             onChange={(e) => onToggleProvisional(e.target.checked)}
-            disabled={disabled || !status?.scale_factor_provisional}
+            disabled={
+              disabled ||
+              (!status?.scale_factor_provisional && !status?.profile_provisional)
+            }
             title="Requerido cuando el factor de escala no tiene validación documentada"
           />
           Aceptar factor provisional

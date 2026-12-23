@@ -41,7 +41,7 @@ import { SerialBridgePanel } from "@/components/calibration/SerialBridgePanel";
 import { EntitySelectorModal, type EntityField } from "@/components/calibration/EntitySelectorModal";
 import { isSameCategory } from "@/lib/categoryUtils";
 import { useSerialBridge } from "@/lib/useSerialBridge";
-import { canAcceptSerialReading } from "@/lib/serialReadingPolicy";
+import { resolveSerialReadingAdapter } from "@/lib/serialReadingPolicy";
 import { writeReadingAt } from "@/lib/gridReadings";
 import {
   TORQUE_UNITS,
@@ -1189,6 +1189,10 @@ export default function NewCalibrationPage() {
         frame_hex: measurement.frame_hex,
         source: measurement.source,
         timestamp: measurement.timestamp,
+        device_id: measurement.device_id,
+        profile_id: measurement.profile_id,
+        profile_version: measurement.profile_version,
+        codec_id: measurement.codec_id,
         status,
         reason,
       });
@@ -1226,7 +1230,7 @@ export default function NewCalibrationPage() {
       }
 
       const existingReading = (targetRow.readings || "").split(",")[repIndex] ?? "";
-      const decision = canAcceptSerialReading({
+      const decision = resolveSerialReadingAdapter(measurement).accept({
         measurement,
         readingUnit: activeReadingUnit,
         instrumentUnit: selectedInst?.unit,
