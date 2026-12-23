@@ -2,10 +2,12 @@
 
 Servicio local en Node.js + TypeScript para capturar tramas del comprobador de torque vía puerto serial USB (`9600 8N1`) y enviarlas en tiempo real al frontend de **Orinoco Quality & Control (LIMS NDT)** mediante un servidor WebSocket autenticado en `127.0.0.1`.
 
-> **Documentación metrológica sobre la conversión serial:**
-> La conversión depende del **prefijo/modo** de la trama. El prefijo histórico `02 91 42 20` está documentado en [`docs/scale-factor-validation.md`](docs/scale-factor-validation.md) con factor `0.1` (`2590 → 259.0 N·m`, `2609 → 260.9 N·m`, `2652 → 265.2 N·m`, ID `VAL-FACTOR-2026-11-29-01`). El prefijo observado en equipo real `02 92 D0` usa factor `0.01` (`28540 → 285.4 N·m`) y queda marcado como **provisional** (`PROVISIONAL-COM3-0292D0-2026-12-08`) hasta contar con acta/evidencia firmada para ese modo.
+> **Motor + perfiles versionados:** el servicio es un motor fijo (`FrameStream` + `FrameCodec` + normalizador genérico) y cada equipo se declara en `profiles/<id>.v<N>.json`, activado con `DEVICE_PROFILE=<id>@<version>` en `.env`. El catálogo de prefijos, factores y actas se consulta en [`docs/protocol-registry.md`](docs/protocol-registry.md) (generado por `npm run profile:validate -- --report`); el procedimiento para registrar un equipo nuevo está en [`docs/serial-profiles.md`](docs/serial-profiles.md).
 >
-> Esas actas cubren **la conversión de formato**, no la calibración del instrumento: para certificar se requiere además el informe de calibración vigente del comparador. El factor solo se configura en el servicio, nunca desde la interfaz web. Si el factor sigue siendo provisional, el frontend exige la confirmación explícita «Aceptar factor provisional» antes de registrar cada sesión.
+> **Documentación metrológica sobre la conversión serial:**
+> La conversión depende del **prefijo/modo** de la trama. El prefijo histórico `02 91 42 20` está documentado en [`docs/scale-factor-validation.md`](docs/scale-factor-validation.md) con factor `0.1` (`2590 → 259.0 N·m`, `2609 → 260.9 N·m`, `2652 → 265.2 N·m`, ID `VAL-FACTOR-2026-11-29-01`). Los demás prefijos registrados, sus factores y sus actas (algunas provisionales) figuran en el registro generado.
+>
+> Esas actas cubren **la conversión de formato**, no la calibración del instrumento: para certificar se requiere además el informe de calibración vigente del comparador. El factor solo se declara en el perfil del servicio, nunca desde la interfaz web. Si el factor sigue siendo provisional, el frontend exige la confirmación explícita «Aceptar factor provisional» antes de registrar cada sesión.
 
 ---
 
@@ -59,6 +61,7 @@ Esto compila el código TypeScript (`src/`) hacia `dist/`.
 En Windows, el script de despliegue (sección 11) genera el `.env` automáticamente. Para configurarlo a mano, copiar `.env.example` a `.env` y ajustar:
 
 ```env
+DEVICE_PROFILE=torque_comparator@1
 SERIAL_PORT=COM3
 SERIAL_BAUD_RATE=9600
 SERIAL_DATA_BITS=8
@@ -67,11 +70,12 @@ SERIAL_STOP_BITS=1
 SERIAL_FLOW_CONTROL=none
 SERIAL_TERMINATOR_HEX=0D
 
-SCALE_FACTOR=0.1
-SCALE_FACTOR_VALIDATION_ID=VAL-FACTOR-2026-11-29-01
-SCALE_FACTOR_PROVISIONAL=false
-MEASUREMENT_UNIT=N·m
-DEVICE_ID=torque_comparator
+# Overrides opcionales del factor por defecto (descomentar solo si hace falta):
+# SCALE_FACTOR=0.1
+# SCALE_FACTOR_VALIDATION_ID=VAL-FACTOR-2026-11-29-01
+# SCALE_FACTOR_PROVISIONAL=false
+# MEASUREMENT_UNIT=N·m
+# DEVICE_ID=torque_comparator
 
 WS_PORT=8765
 ALLOWED_ORIGINS=https://tu-dominio.com,http://localhost:3000
@@ -80,9 +84,11 @@ WS_AUTH_TOKEN=reemplazar-por-token-seguro-de-al-menos-16-caracteres
 SIMULATION_MODE=false
 ```
 
+`DEVICE_PROFILE` apunta a un archivo `profiles/<profile_id>.v<version>.json` que declara parámetros seriales, codec, prefijos, factores por trama, actas y adaptador destino. Las variables `SCALE_FACTOR*`, `MEASUREMENT_UNIT` y `DEVICE_ID` son **overrides opcionales del factor por defecto** para conservar compatibilidad con despliegues anteriores; los factores por prefijo siempre provienen del perfil. Para incorporar un equipo o promover un factor a definitivo, seguir [`docs/serial-profiles.md`](docs/serial-profiles.md) y crear una nueva versión del perfil en lugar de editar la publicada.
+
 El ID `VAL-FACTOR-2026-11-29-01` corresponde al acta [`docs/scale-factor-validation.md`](docs/scale-factor-validation.md). No debe reutilizarse para una combinación distinta de factor, unidad o dispositivo: en ese caso se emite un ID nuevo y el factor vuelve a ser provisional hasta documentarse.
 
-> `MEASUREMENT_UNIT` debe ser una de `N·m`, `kN·m`, `kgf·cm`, `lbf·ft`, `lbf·in` (se aceptan variantes como `N.m`). La captura de simulación vive en `serial-service/fixtures/captura_serial_01.bin`; si se define `SIMULATION_CAPTURE_PATH`, puede ser absoluta o relativa al directorio desde el que se ejecuta el servicio, y se valida al arrancar.
+> `MEASUREMENT_UNIT` debe ser una de `N·m`, `kN·m`, `kgf·cm`, `lbf·ft`, `lbf·in` (se aceptan variantes como `N.m`). La captura de simulación se declara en `simulation.fixture` del perfil; si se define `SIMULATION_CAPTURE_PATH`, puede ser absoluta o relativa al directorio desde el que se ejecuta el servicio, y se valida al arrancar.
 
 ### Autorización del navegador (sin tocar el build)
 
@@ -124,34 +130,35 @@ npm run sim
 
 ---
 
-## 8. Protocolo serial soportado
+## 8. Motor de tramas y protocolos soportados
 
-Tramas observadas:
+`FrameStream` gestiona el acumulado de bytes (fragmentación, tramas consecutivas, bytes residuales, tramas huérfanas, stale frames y desbordamiento de buffer) y delega la semántica en un `FrameCodec` elegido por `codec.type` del perfil activo. Hoy se incluye `delimited_ascii`:
 
 ```
-02 91 42 20 [VALOR ASCII] 0D   (captura de laboratorio documentada: 2590, 2609, 2652)
-02 92 D0    [VALOR ASCII] 0D   (equipo real, primer contacto Windows/COM3: 28540)
+[STX] [PREFIJO DE MODO] [VALOR ASCII] [TERMINADOR]
 ```
 
 - `02`: inicio de trama (STX).
-- `91 42 20` / `92 D0`: bytes de control/modo propietarios. Varían según el equipo o canal; no forman parte del valor metrológico, pero **sí identifican el perfil de conversión**.
-- `[VALOR ASCII]`: dígitos ASCII (`0-9`) sin punto decimal.
-- `0D`: retorno de carro (CR).
+- Prefijo de bytes de control/modo: declarado en `codec.prefixes` del perfil; **identifica el perfil de conversión** pero no forma parte del valor metrológico.
+- `[VALOR ASCII]`: patrón declarado en `codec.value_pattern` (por defecto dígitos `0-9` sin separador decimal).
+- `0D`: retorno de carro (CR), coherente con `serial.terminator_hex`.
 
-El parser acepta solo prefijos conocidos y sigue rechazando tramas con prefijo desconocido, bytes residuales, caracteres no numéricos o longitud inválida. La evidencia se registra en `logs/serial-service-YYYY-MM-DD.log` y en `frame_hex`. Para `02 92 D0` la conversión queda provisional hasta documentar el acta de ese modo.
+El catálogo completo de prefijos, factores, IDs de validación y estado provisional está en [`docs/protocol-registry.md`](docs/protocol-registry.md), generado desde `profiles/`. El motor acepta solo prefijos registrados y rechaza prefijos desconocidos, bytes residuales, caracteres fuera del patrón o longitud inválida. La evidencia se registra en `logs/serial-service-YYYY-MM-DD.log` y en `frame_hex`, junto con `device_id`, `profile_id` y `profile_version`.
 
 ---
 
 ## 9. Pruebas y simulación
 
-Ejecutar todas las pruebas unitarias e integración:
+Validar el catálogo de perfiles (y regenerar el registro de protocolos) y ejecutar todas las pruebas unitarias e integración:
 
 ```bash
+npm run profile:validate -- --report
 npm test
 ```
 
 Incluye:
-- Pruebas del parser con los bytes reales de `captura_serial_01.bin`, fragmentación, múltiples tramas consecutivas, prefijos inválidos, valores no numéricos, bytes residuales y lecturas repetidas legítimas.
+- Validación de perfiles (`validateProfile`), carga del catálogo con hash SHA-256 y reproducción de fixtures por codec.
+- Pruebas del codec y del stream con los bytes reales de `captura_serial_01.bin`, fragmentación, múltiples tramas consecutivas, prefijos inválidos, valores no numéricos, bytes residuales y lecturas repetidas legítimas.
 - Pruebas del normalizador metrológico y de la configuración (unidades, validación del factor, terminador, ruta de captura).
 - Pruebas de integración WebSocket verificando rechazo por `Origin` no autorizado (`403`), rechazo por token inválido (`401`) y transmisión completa desde el simulador.
 - Pruebas de la política de aceptación del frontend (`src/lib/serialReadingPolicy.test.ts`), ejecutables con `npm test` desde `NDT_Frontend`.
@@ -181,7 +188,7 @@ En la PC de laboratorio, con Node 20+ instalado y esta carpeta copiada, abrir Po
 .\scripts\deploy-windows.ps1
 ```
 
-El script hace todo el camino crítico: crea `.env` desde `.env.example` (generando un `WS_AUTH_TOKEN` aleatorio si no existe y mostrándolo por pantalla), valida el factor y el token, ejecuta `npm ci`, `npm run build` y `npm test`, y registra la tarea `NdtSerialService`. Es **idempotente**: si `.env` ya existe, lo conserva sin preguntar. Si la política de ejecución de PowerShell bloquea el script, invocarlo con `powershell -ExecutionPolicy Bypass -File .\scripts\deploy-windows.ps1`.
+El script hace todo el camino crítico: crea `.env` desde `.env.example` (generando un `WS_AUTH_TOKEN` aleatorio si no existe y mostrándolo por pantalla), valida el perfil, el token y los overrides, ejecuta `npm ci`, `npm run profile:validate`, `npm run build` y `npm test`, y registra la tarea `NdtSerialService`. Es **idempotente**: si `.env` ya existe, lo conserva sin preguntar salvo que se pase `-Reconfigure`, `-DeviceProfile` o un override. Si la política de ejecución de PowerShell bloquea el script, invocarlo con `powershell -ExecutionPolicy Bypass -File .\scripts\deploy-windows.ps1`.
 
 Verificación:
 
@@ -195,10 +202,10 @@ Después abrir el frontend en la PC, pegar el `WS_AUTH_TOKEN` en el panel **Puen
 ### Cambiar la configuración
 
 ```powershell
-.\scripts\deploy-windows.ps1 -Reconfigure -SerialPort COM4 -ScaleFactor 0.1 -ScaleFactorValidationId VAL-FACTOR-2026-11-29-01 -Provisional:$false
+.\scripts\deploy-windows.ps1 -Reconfigure -DeviceProfile torque_comparator@1 -SerialPort COM4
 ```
 
-Los valores no pasados por parámetro se preguntan (o se toman del `.env` actual con `-NonInteractive`); el token solo se cambia con `-WsAuthToken` y `-ShowToken` lo muestra para pegarlo en el panel. **Ningún cambio del servicio requiere rebuild del frontend**: ni el token, ni el puerto COM, ni el factor, ni el origen permitido (este último se ajusta en el `.env` local y se reinicia el servicio).
+Para activar otra versión del catálogo, pasar `-DeviceProfile <profile_id>@<version>`. Los parámetros `-ScaleFactor`, `-ScaleFactorValidationId`, `-Provisional` y `-MeasurementUnit` son overrides opcionales **solo del factor por defecto**; los factores por prefijo y las actas provienen del perfil versionado. Los valores no pasados por parámetro se preguntan (o se toman del `.env` actual con `-NonInteractive`); el token solo se cambia con `-WsAuthToken` y `-ShowToken` lo muestra para pegarlo en el panel. **Ningún cambio del servicio requiere rebuild del frontend**: ni el token, ni el puerto COM, ni el perfil activo, ni el factor, ni el origen permitido (este último se ajusta en el `.env` local y se reinicia el servicio).
 
 Otras opciones: `-NodePath 'C:\Program Files\nodejs\node.exe'`, `-RunLevel Highest`, `-SkipInstall`, `-SkipTests`, `-SkipTask`. Para desinstalar la tarea: `.\scripts\register-serial-task.ps1 -Unregister`.
 
