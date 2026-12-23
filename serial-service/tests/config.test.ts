@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { canonicalTorqueUnit, loadConfig } from '../src/config';
+import { loadActiveProfile } from '../src/profiles';
 
 const BASE = {
   SERIAL_PORT: 'COM3',
@@ -56,6 +57,20 @@ describe('loadConfig', () => {
   it('rechaza un terminador que colisiona con el inicio de trama', () => {
     expect(() => loadConfig({ ...BASE, SERIAL_TERMINATOR_HEX: '02' }, [])).toThrow(
       /no puede ser 0x02/
+    );
+  });
+
+  it('expone activeProfile y profileHash del catálogo versionado', () => {
+    const config = loadConfig(BASE, []);
+    const active = loadActiveProfile();
+
+    expect(config.activeProfile).toEqual(active.profile);
+    expect(config.profileHash).toBe(active.hash);
+  });
+
+  it('rechaza un DEVICE_PROFILE que no existe en el catálogo', () => {
+    expect(() => loadConfig({ ...BASE, DEVICE_PROFILE: 'torque_comparator@99' }, [])).toThrow(
+      /no encontrado/
     );
   });
 
