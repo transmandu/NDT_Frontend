@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from './config';
 import { createLogger } from './logger';
-import { TorqueFrameParser } from './parser';
-import { normalizeMeasurement } from './normalizer';
+import { createFrameCodec } from './engine/codec';
+import { FrameStream } from './engine/frameStream';
+import { normalizeMeasurement } from './engine/normalizeMeasurement';
 import { LocalWsServer } from './ws-server';
 import { SerialPortManager } from './serial';
 import { SerialCaptureSimulator } from './simulator';
@@ -40,6 +41,8 @@ async function main(): Promise<void> {
   });
 
   logger.info('Iniciando NDT Serial Service para Orinoco Quality & Control', {
+    profile: `${config.activeProfile.profile_id}@${config.activeProfile.profile_version}`,
+    profileHash: config.profileHash.slice(0, 12),
     port: config.serial.port,
     baudRate: config.serial.baudRate,
     scaleFactor: config.metrology.scaleFactor,
@@ -54,8 +57,18 @@ async function main(): Promise<void> {
       `AVISO METROLÓGICO: factor ${config.metrology.scaleFactor} marcado como PROVISIONAL (${config.metrology.scaleFactorValidationId}). El frontend exigirá confirmación del operador antes de registrar lecturas.`
     );
   }
+  for (const [prefixHex, entry] of Object.entries(config.activeProfile.metrology.frame_profiles)) {
+    if (entry.scale_factor_provisional || /^provisional/i.test(entry.scale_factor_validation_id)) {
+      logger.warn('Perfil de trama con factor provisional', {
+        profile: `${config.activeProfile.profile_id}@${config.activeProfile.profile_version}`,
+        prefixHex,
+        scaleFactor: entry.scale_factor,
+        scaleFactorValidationId: entry.scale_factor_validation_id,
+      });
+    }
+  }
 
-  const parser = new TorqueFrameParser(config.serial.terminatorByte);
+  const frameStream = new FrameStream(createFrameCodec(config.activeProfile));
 
   let simulator: SerialCaptureSimulator | null = null;
   let serialManager: SerialPortManager | null = null;
@@ -87,7 +100,7 @@ async function main(): Promise<void> {
       hex: chunk.toString('hex'),
       source,
     });
-    const { frames, invalidFrames } = parser.push(chunk);
+    const { frames, invalidFrames } = frameStream.push(chunk);
 
     for (const invalid of invalidFrames) {
       logger.warn('Trama serial inválida o residual descartada', {
@@ -102,21 +115,25 @@ async function main(): Promise<void> {
     }
 
     if (invalidFrames.length > 0) {
-      wsServer.updateStatus(parser.getStats());
+      wsServer.updateStatus(frameStream.getStats());
     }
 
     for (const frame of frames) {
-      const normalized = normalizeMeasurement(frame, {
-        scaleFactor: config.metrology.scaleFactor,
-        scaleFactorValidationId: config.metrology.scaleFactorValidationId,
-        scaleFactorProvisional: config.metrology.scaleFactorProvisional,
-        frameProfiles: config.metrology.frameProfiles,
+      const normalized = normalizeMeasurement(frame, config.activeProfile, {
         unit: config.metrology.unit,
         deviceId: config.metrology.deviceId,
+        defaultProfile: {
+          scale_factor: config.metrology.scaleFactor,
+          scale_factor_validation_id: config.metrology.scaleFactorValidationId,
+          scale_factor_provisional: config.metrology.scaleFactorProvisional,
+        },
         source,
       });
 
       logger.info('Medición recibida y normalizada', {
+        profileId: normalized.profile_id,
+        profileVersion: normalized.profile_version,
+        schemaVersion: normalized.schema_version,
         readingId: normalized.reading_id,
         prefixHex: normalized.frame_prefix_hex,
         rawValue: normalized.raw_value,

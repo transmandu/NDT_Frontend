@@ -7,6 +7,13 @@ import type { NormalizedMeasurement } from './normalizer';
 import type { SerialPortInfo } from './serial';
 
 export interface SerialStatusPayload {
+  device_id: string;
+  display_name: string;
+  profile_id: string;
+  profile_version: number;
+  profile_hash: string;
+  profile_provisional: boolean;
+  registered_frames: number;
   service_connected: boolean;
   device_connected: boolean;
   port: string;
@@ -78,7 +85,21 @@ export class LocalWsServer {
     this.onTriggerSimulation = options?.onTriggerSimulation;
     this.onListPorts = options?.onListPorts;
     this.onSelectPort = options?.onSelectPort;
+    const profile = config.activeProfile;
     this.currentStatus = {
+      device_id: config.metrology.deviceId,
+      display_name: profile.display_name,
+      profile_id: profile.profile_id,
+      profile_version: profile.profile_version,
+      profile_hash: config.profileHash,
+      profile_provisional:
+        config.metrology.scaleFactorProvisional ||
+        profile.metrology.default.scale_factor_provisional ||
+        Object.values(profile.metrology.frame_profiles).some(
+          (entry) =>
+            entry.scale_factor_provisional || /^provisional/i.test(entry.scale_factor_validation_id)
+        ),
+      registered_frames: profile.codec.prefixes.length,
       service_connected: true,
       device_connected: false,
       port: config.serial.port,
