@@ -38,7 +38,8 @@ function isSerialMeasurement(value: unknown): value is SerialMeasurement {
   if (!value || typeof value !== "object") return false;
   const m = value as Record<string, unknown>;
   const optionalNumber = (field: unknown) =>
-    field === undefined || (typeof field === "number" && Number.isFinite(field));
+    field === undefined ||
+    (typeof field === "number" && Number.isFinite(field));
   const optionalString = (field: unknown) =>
     field === undefined || typeof field === "string";
   return (
@@ -61,7 +62,7 @@ function isSerialMeasurement(value: unknown): value is SerialMeasurement {
 }
 
 function extractActiveProfile(
-  status: SerialServiceStatus | null
+  status: SerialServiceStatus | null,
 ): SerialActiveProfile | null {
   if (!status?.profile_id || !status?.device_id) return null;
   return {
@@ -87,8 +88,9 @@ export function useSerialBridge({
     () => "",
   );
 
-  const [connectionState, setConnectionState] =
-    useState<SerialConnectionState>("service_disconnected");
+  const [connectionState, setConnectionState] = useState<SerialConnectionState>(
+    "service_disconnected",
+  );
   const [status, setStatus] = useState<SerialServiceStatus | null>(null);
   const [availablePorts, setAvailablePorts] = useState<SerialPortInfo[]>([]);
   const [lastMeasurement, setLastMeasurement] =
@@ -222,8 +224,7 @@ export function useSerialBridge({
             onMeasurementRef.current(msg.payload);
           } else if (msg.type === "serial.error" && msg.payload) {
             const errPayload = msg.payload as { message?: string };
-            const errMsg =
-              errPayload.message || "Error de comunicación serial";
+            const errMsg = errPayload.message || "Error de comunicación serial";
             setLastError(errMsg);
             setConnectionState("error");
             showErrorToast(errMsg);
@@ -267,7 +268,14 @@ export function useSerialBridge({
         setConnectionState("error");
       });
     }
-  }, [enabled, manualDisconnect, token, cleanupSocket, markProcessed, showErrorToast]);
+  }, [
+    enabled,
+    manualDisconnect,
+    token,
+    cleanupSocket,
+    markProcessed,
+    showErrorToast,
+  ]);
 
   useEffect(() => {
     connectRef.current = connect;

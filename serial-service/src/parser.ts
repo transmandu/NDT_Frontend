@@ -1,7 +1,16 @@
-import { createFrameCodec, type FrameCodec, type InvalidFrame, type RawFrame } from './engine/codec';
-import { FrameStream, type ParseResult, type ParserStats } from './engine/frameStream';
-import { loadActiveProfile } from './profiles';
-import { validateProfile } from './engine/validateProfile';
+import {
+  createFrameCodec,
+  type FrameCodec,
+  type InvalidFrame,
+  type RawFrame,
+} from "./engine/codec";
+import {
+  FrameStream,
+  type ParseResult,
+  type ParserStats,
+} from "./engine/frameStream";
+import { loadActiveProfile } from "./profiles";
+import { validateProfile } from "./engine/validateProfile";
 
 /**
  * Compatibilidad temporal: el parser concreto de torque se migró al motor
@@ -14,9 +23,8 @@ import { validateProfile } from './engine/validateProfile';
 const DEFAULT_PROFILE = loadActiveProfile().profile;
 const DEFAULT_CODEC = createFrameCodec(DEFAULT_PROFILE);
 
-export const EXPECTED_PREFIXES: readonly Buffer[] = DEFAULT_PROFILE.codec.prefixes.map((hex) =>
-  Buffer.from(hex, 'hex')
-);
+export const EXPECTED_PREFIXES: readonly Buffer[] =
+  DEFAULT_PROFILE.codec.prefixes.map((hex) => Buffer.from(hex, "hex"));
 export const EXPECTED_PREFIX = EXPECTED_PREFIXES[0];
 export const START_BYTE = DEFAULT_CODEC.startByte;
 export const DEFAULT_TERMINATOR_BYTE = DEFAULT_CODEC.terminatorByte;
@@ -26,7 +34,7 @@ export type { InvalidFrame, ParseResult, ParserStats };
 
 function createLegacyCodec(terminatorByte: number): FrameCodec {
   if (terminatorByte === DEFAULT_CODEC.terminatorByte) return DEFAULT_CODEC;
-  const hex = terminatorByte.toString(16).padStart(2, '0').toUpperCase();
+  const hex = terminatorByte.toString(16).padStart(2, "0").toUpperCase();
   const patched = validateProfile({
     ...DEFAULT_PROFILE,
     serial: { ...DEFAULT_PROFILE.serial, terminator_hex: hex },

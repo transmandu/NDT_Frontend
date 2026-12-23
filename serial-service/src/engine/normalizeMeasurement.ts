@@ -1,5 +1,5 @@
-import type { RawFrame } from './codec';
-import type { DeviceProfile, ProfileFrameMetrology } from './validateProfile';
+import type { RawFrame } from "./codec";
+import type { DeviceProfile, ProfileFrameMetrology } from "./validateProfile";
 
 export const SERIAL_MESSAGE_SCHEMA_VERSION = 1 as const;
 
@@ -19,12 +19,12 @@ export interface NormalizedMeasurement {
   scale_factor_provisional: boolean;
   frame_prefix_hex: string;
   frame_hex: string;
-  source: 'serial_port' | 'simulator';
+  source: "serial_port" | "simulator";
   timestamp: string;
 }
 
 export interface NormalizeMeasurementOptions {
-  source: 'serial_port' | 'simulator';
+  source: "serial_port" | "simulator";
   /** Overrides operativos del perfil (compatibilidad con env heredados). */
   unit?: string;
   deviceId?: string;
@@ -41,7 +41,7 @@ export interface NormalizeMeasurementOptions {
 export function normalizeMeasurement(
   frame: RawFrame,
   profile: DeviceProfile,
-  options: NormalizeMeasurementOptions
+  options: NormalizeMeasurementOptions,
 ): NormalizedMeasurement {
   const entry =
     profile.metrology.frame_profiles[frame.prefixHex.toLowerCase()] ??
@@ -52,7 +52,9 @@ export function normalizeMeasurement(
     throw new Error(`Factor de escala inválido: ${entry.scale_factor}`);
   }
 
-  const measuredValue = Number((frame.numericRawValue * entry.scale_factor).toPrecision(12));
+  const measuredValue = Number(
+    (frame.numericRawValue * entry.scale_factor).toPrecision(12),
+  );
 
   return {
     schema_version: SERIAL_MESSAGE_SCHEMA_VERSION,
@@ -68,7 +70,8 @@ export function normalizeMeasurement(
     scale_factor: entry.scale_factor,
     scale_factor_validation_id: entry.scale_factor_validation_id,
     scale_factor_provisional:
-      entry.scale_factor_provisional || /^provisional/i.test(entry.scale_factor_validation_id),
+      entry.scale_factor_provisional ||
+      /^provisional/i.test(entry.scale_factor_validation_id),
     frame_prefix_hex: frame.prefixHex,
     frame_hex: frame.rawHex,
     source: options.source,

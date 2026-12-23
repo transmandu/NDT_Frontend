@@ -1,5 +1,5 @@
-import { DelimitedAsciiFrameCodec } from './codecs/delimitedAsciiCodec';
-import type { DeviceProfile } from './validateProfile';
+import { DelimitedAsciiFrameCodec } from "./codecs/delimitedAsciiCodec";
+import type { DeviceProfile } from "./validateProfile";
 
 /** Trama binaria ya decodificada, sin aplicar conversión metrológica. */
 export interface RawFrame {
@@ -36,7 +36,7 @@ export interface FrameCodec {
 
 export function createFrameCodec(profile: DeviceProfile): FrameCodec {
   switch (profile.codec.type) {
-    case 'delimited_ascii':
+    case "delimited_ascii":
       return new DelimitedAsciiFrameCodec(profile);
     default: {
       const unsupported: never = profile.codec.type;

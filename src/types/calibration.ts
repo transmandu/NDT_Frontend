@@ -25,7 +25,7 @@ export interface RawPayload {
 
 export interface UncertaintySource {
   source_name: string;
-  type: 'A' | 'B';
+  type: "A" | "B";
   distribution: string;
   value?: number;
   divisor?: number;
@@ -41,26 +41,26 @@ export interface UncertaintySource {
  * magnitudes, not instrument types.
  */
 export type InstrumentCategory =
-  | 'presion'      // → manómetros
-  | 'masa'         // → balanzas
-  | 'temperatura'  // → termohigrómetros (canal T)
-  | 'humedad'      // → termohigrómetros (canal HR)
-  | 'electrica'    // → multímetros
-  | 'torque'       // → torquímetros
-  | 'dimensional'; // → vernier / pie de rey
+  | "presion" // → manómetros
+  | "masa" // → balanzas
+  | "temperatura" // → termohigrómetros (canal T)
+  | "humedad" // → termohigrómetros (canal HR)
+  | "electrica" // → multímetros
+  | "torque" // → torquímetros
+  | "dimensional"; // → vernier / pie de rey
 
 /**
  * Logical table shape used by the audit results view. Many physical categories
  * collapse onto the same table layout (e.g. temperatura/humedad → thermohygrometer).
  */
 export type ResultsTableType =
-  | 'manometer'
-  | 'balance'
-  | 'thermohygrometer'
-  | 'multimeter'
-  | 'torquemeter'
-  | 'vernier'
-  | 'generic'; // safe fallback for unknown procedures
+  | "manometer"
+  | "balance"
+  | "thermohygrometer"
+  | "multimeter"
+  | "torquemeter"
+  | "vernier"
+  | "generic"; // safe fallback for unknown procedures
 
 export interface BudgetPoint {
   /* Identification */
@@ -159,7 +159,7 @@ export interface TraceabilityEntry {
 export interface MetadataRequirement {
   field: string;
   label: string;
-  type: 'number' | 'string' | 'date' | 'boolean' | 'checkbox' | 'select';
+  type: "number" | "string" | "date" | "boolean" | "checkbox" | "select";
   unit?: string;
   required: boolean;
   readonly?: boolean;
@@ -174,7 +174,7 @@ export interface MetadataRequirement {
 export interface GridColumn {
   key: string;
   label: string;
-  type: 'number' | 'string' | 'select' | 'number_array';
+  type: "number" | "string" | "select" | "number_array";
   unit?: string;
   editable: boolean;
   required: boolean;
@@ -205,7 +205,11 @@ export interface RowsConfig {
 export interface GridSchema {
   id: string;
   title: string;
-  type: 'single_column_iterations' | 'positional_grid' | 'multi_point_matrix' | 'custom_function_grid';
+  type:
+    | "single_column_iterations"
+    | "positional_grid"
+    | "multi_point_matrix"
+    | "custom_function_grid";
   description: string;
   settings: GridSettings;
   columns: GridColumn[];
@@ -252,7 +256,7 @@ export interface CalibrationSession {
   ambient_temperature: number;
   ambient_humidity: number;
   ambient_pressure: number | null;
-  status: 'draft' | 'pending_review' | 'approved' | 'rejected';
+  status: "draft" | "pending_review" | "approved" | "rejected";
   observation: string | null;
   frozen_at: string | null;
   approved_at: string | null;
@@ -334,7 +338,8 @@ export interface StandardSnapshot {
   uncertainty_u?: number;
   k_factor?: number;
   uncertainty_slope?: number | null;
-  uncertainty_slope_source?: "certificate" | "grade_table" | "manual_estimate" | null;
+  uncertainty_slope_source?:
+    "certificate" | "grade_table" | "manual_estimate" | null;
   drift_rate_per_year?: number | null;
   oiml_class?: string | null;
   mass_density?: number | null;
@@ -391,10 +396,11 @@ export interface Standard {
   traceability_chain: TraceabilityEntry[] | null;
   /* Category-specific metrological fields */
   drift_rate_per_year: number | null; // Mass: OIML drift
-  oiml_class: string | null;           // Mass: E1, E2, F1, F2, M1…
-  mass_density: number | null;         // Mass: kg/m³ for air buoyancy
-  uncertainty_slope: number | null;    // Dimensional: b in U=a+b·L
-  uncertainty_slope_source: "certificate" | "grade_table" | "manual_estimate" | null;
+  oiml_class: string | null; // Mass: E1, E2, F1, F2, M1…
+  mass_density: number | null; // Mass: kg/m³ for air buoyancy
+  uncertainty_slope: number | null; // Dimensional: b in U=a+b·L
+  uncertainty_slope_source:
+    "certificate" | "grade_table" | "manual_estimate" | null;
   is_expired?: boolean | null;
   is_usable_in_calibration?: boolean;
   created_at?: string;
@@ -437,11 +443,11 @@ export interface ProcedureSchema {
 }
 
 export type SerialConnectionState =
-  | 'service_disconnected'
-  | 'device_disconnected'
-  | 'ready'
-  | 'measurement_received'
-  | 'error';
+  | "service_disconnected"
+  | "device_disconnected"
+  | "ready"
+  | "measurement_received"
+  | "error";
 
 export interface SerialPortInfo {
   path: string;
@@ -504,7 +510,7 @@ export interface SerialMeasurement {
   scale_factor_validation_id?: string;
   scale_factor_provisional?: boolean;
   frame_hex: string;
-  source: 'serial_port' | 'simulator';
+  source: "serial_port" | "simulator";
   timestamp: string;
 }
 
@@ -521,13 +527,13 @@ export interface SerialTraceabilityEntry {
   scale_factor: number;
   scale_factor_validation_id?: string;
   frame_hex: string;
-  source: 'serial_port' | 'simulator';
+  source: "serial_port" | "simulator";
   timestamp: string;
   /** Identidad del equipo/perfil que originó la lectura (campos aditivos, v1+). */
   device_id?: string;
   profile_id?: string;
   profile_version?: number;
   codec_id?: string;
-  status: 'accepted' | 'rejected';
+  status: "accepted" | "rejected";
   reason?: string | null;
 }

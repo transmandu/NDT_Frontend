@@ -36,7 +36,10 @@ const base = {
 
 describe("canAcceptSerialReading", () => {
   it("acepta una lectura válida", () => {
-    expect(canAcceptSerialReading(base)).toEqual({ accepted: true, value: 259 });
+    expect(canAcceptSerialReading(base)).toEqual({
+      accepted: true,
+      value: 259,
+    });
   });
 
   it("convierte a la unidad de lectura de la sesión", () => {
@@ -55,7 +58,8 @@ describe("canAcceptSerialReading", () => {
       measurement: { ...measurement, unit: "N·mm" },
     });
     expect(decision).toMatchObject({ accepted: false });
-    if (!decision.accepted) expect(decision.reason).toMatch(/Unidad no soportada/);
+    if (!decision.accepted)
+      expect(decision.reason).toMatch(/Unidad no soportada/);
   });
 
   it("exige confirmación para factores provisionales", () => {
@@ -63,8 +67,12 @@ describe("canAcceptSerialReading", () => {
       ...base,
       measurement: { ...measurement, scale_factor_provisional: true },
     };
-    expect(canAcceptSerialReading(provisional)).toMatchObject({ accepted: false });
-    expect(canAcceptSerialReading({ ...provisional, acceptProvisional: true })).toEqual({
+    expect(canAcceptSerialReading(provisional)).toMatchObject({
+      accepted: false,
+    });
+    expect(
+      canAcceptSerialReading({ ...provisional, acceptProvisional: true }),
+    ).toEqual({
       accepted: true,
       value: 259,
     });
@@ -115,22 +123,24 @@ describe("canAcceptSerialReading", () => {
   it("no pisa una celda ocupada salvo autorización explícita", () => {
     const occupied = { ...base, existingReading: "255" };
     expect(canAcceptSerialReading(occupied)).toMatchObject({ accepted: false });
-    expect(
-      canAcceptSerialReading({ ...occupied, allowReplace: true })
-    ).toEqual({ accepted: true, value: 259 });
+    expect(canAcceptSerialReading({ ...occupied, allowReplace: true })).toEqual(
+      { accepted: true, value: 259 },
+    );
   });
 });
 
 describe("SerialReadingAdapter", () => {
   it("selecciona el adaptador por target_adapter, profile_id o por defecto", () => {
     expect(resolveSerialReadingAdapter({ target_adapter: "torque_grid" })).toBe(
-      torqueSerialAdapter
-    );
-    expect(resolveSerialReadingAdapter({ profile_id: "torque_comparator" })).toBe(
-      torqueSerialAdapter
+      torqueSerialAdapter,
     );
     expect(
-      resolveSerialReadingAdapter({ profile_id: "legacy_device_without_profile" })
+      resolveSerialReadingAdapter({ profile_id: "torque_comparator" }),
+    ).toBe(torqueSerialAdapter);
+    expect(
+      resolveSerialReadingAdapter({
+        profile_id: "legacy_device_without_profile",
+      }),
     ).toBe(torqueSerialAdapter);
   });
 
@@ -171,7 +181,10 @@ describe("SerialReadingAdapter", () => {
       codec_id: "delimited_ascii",
     };
     expect(
-      resolveSerialReadingAdapter(withProfile).accept({ ...base, measurement: withProfile })
+      resolveSerialReadingAdapter(withProfile).accept({
+        ...base,
+        measurement: withProfile,
+      }),
     ).toEqual({ accepted: true, value: 259 });
   });
 });

@@ -44,7 +44,7 @@ Esto compila el código TypeScript (`src/`) hacia `dist/`.
 4. Si aparece con advertencia o "Controlador no disponible":
    - Descargar el controlador oficial de Prolific para **PL2303GS** (Windows 10/11).
    - Instalar el controlador y reiniciar si Windows lo solicita.
-   - Reconectar el cable USB y confirmar que el estado indica *"Este dispositivo funciona correctamente"*.
+   - Reconectar el cable USB y confirmar que el estado indica _"Este dispositivo funciona correctamente"_.
 
 ---
 
@@ -101,16 +101,19 @@ El frontend **no usa** `NEXT_PUBLIC_SERIAL_WS_URL` ni `NEXT_PUBLIC_SERIAL_WS_TOK
 ## 6. Inicio manual del servicio (Fase actual)
 
 En producción (compilado):
+
 ```bash
 npm start
 ```
 
 En desarrollo (con recarga automática):
+
 ```bash
 npm run dev
 ```
 
 En modo simulación (sin hardware conectado, usando `Documents/captura_serial_01.bin`):
+
 ```bash
 npm run sim
 ```
@@ -157,6 +160,7 @@ npm test
 ```
 
 Incluye:
+
 - Validación de perfiles (`validateProfile`), carga del catálogo con hash SHA-256 y reproducción de fixtures por codec.
 - Pruebas del codec y del stream con los bytes reales de `captura_serial_01.bin`, fragmentación, múltiples tramas consecutivas, prefijos inválidos, valores no numéricos, bytes residuales y lecturas repetidas legítimas.
 - Pruebas del normalizador metrológico y de la configuración (unidades, validación del factor, terminador, ruta de captura).
@@ -167,16 +171,16 @@ Incluye:
 
 ## 10. Diagnóstico de errores comunes
 
-| Síntoma | Causa probable | Solución |
-|---|---|---|
-| `Access denied` al abrir `COM3` | Tera Term, TorqueTest u otro proceso tiene el puerto abierto | Cerrar el otro programa y reiniciar el servicio |
-| `File not found` / puerto no existe | Cable desconectado o Windows reasignó el número COM | Revisar Administrador de dispositivos y actualizar `SERIAL_PORT` en `.env` |
-| `MEASUREMENT_UNIT no soportado` o `SCALE_FACTOR_VALIDATION_ID es obligatorio` | Configuración incompleta o unidad fuera del catálogo | Ajustar `.env` según la sección 5; el servicio no emite lecturas hasta que sea válida |
-| Lectura descartada por factor provisional / celda ocupada | Confirmaciones del operador desactivadas | Marcar las casillas correspondientes en el panel del paso 2 |
-| WebSocket rechazado (`403`) | El frontend corre en un origen no listado en `ALLOWED_ORIGINS` | Añadir el origen exacto (ej. `https://tu-dominio.com`) en `.env` y re-registrar/reiniciar el servicio |
-| WebSocket rechazado (`401`) | El token guardado en el navegador no coincide con `WS_AUTH_TOKEN` | En el panel usar «Cambiar token local» y pegar el valor actual; con `-ShowToken` el script lo muestra |
-| Lectura no entra en la tabla | No se seleccionó el punto activo en el panel | Seleccionar `P1..P5` antes de pulsar «Imprimir» |
-| La tarea `NdtSerialService` no arranca | Falta `dist/index.js`, `.env`, o no hay sesión iniciada | Ver `Get-ScheduledTaskInfo -TaskName NdtSerialService` y `logs/`; reconstruir con `npm run build` y volver a registrar con `-Force` |
+| Síntoma                                                                       | Causa probable                                                    | Solución                                                                                                                            |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `Access denied` al abrir `COM3`                                               | Tera Term, TorqueTest u otro proceso tiene el puerto abierto      | Cerrar el otro programa y reiniciar el servicio                                                                                     |
+| `File not found` / puerto no existe                                           | Cable desconectado o Windows reasignó el número COM               | Revisar Administrador de dispositivos y actualizar `SERIAL_PORT` en `.env`                                                          |
+| `MEASUREMENT_UNIT no soportado` o `SCALE_FACTOR_VALIDATION_ID es obligatorio` | Configuración incompleta o unidad fuera del catálogo              | Ajustar `.env` según la sección 5; el servicio no emite lecturas hasta que sea válida                                               |
+| Lectura descartada por factor provisional / celda ocupada                     | Confirmaciones del operador desactivadas                          | Marcar las casillas correspondientes en el panel del paso 2                                                                         |
+| WebSocket rechazado (`403`)                                                   | El frontend corre en un origen no listado en `ALLOWED_ORIGINS`    | Añadir el origen exacto (ej. `https://tu-dominio.com`) en `.env` y re-registrar/reiniciar el servicio                               |
+| WebSocket rechazado (`401`)                                                   | El token guardado en el navegador no coincide con `WS_AUTH_TOKEN` | En el panel usar «Cambiar token local» y pegar el valor actual; con `-ShowToken` el script lo muestra                               |
+| Lectura no entra en la tabla                                                  | No se seleccionó el punto activo en el panel                      | Seleccionar `P1..P5` antes de pulsar «Imprimir»                                                                                     |
+| La tarea `NdtSerialService` no arranca                                        | Falta `dist/index.js`, `.env`, o no hay sesión iniciada           | Ver `Get-ScheduledTaskInfo -TaskName NdtSerialService` y `logs/`; reconstruir con `npm run build` y volver a registrar con `-Force` |
 
 ---
 

@@ -23,12 +23,12 @@ Load when adding a serial instrument/protocol, creating or bumping `profiles/*.j
 
 ## Decision Gates
 
-| Situation | Action |
-|---|---|
-| `delimited_ascii` + `torque_grid` | Profile + fixture + `profile:validate --report`; no engine/frontend edits |
-| Different framing | Add `FrameCodec` in `src/engine/codecs/`, register in `createFrameCodec` + `SUPPORTED_CODEC_TYPES`, add codec tests |
-| Non-torque measurand | Add `SerialReadingAdapter` in `src/lib/serialReadingPolicy.ts` + `SUPPORTED_TARGET_ADAPTERS`; unknown adapters reject explicitly |
-| Factor promotion | New `.v<N+1>.json` with signed ID and `provisional: false`; never rewrite history |
+| Situation                         | Action                                                                                                                           |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `delimited_ascii` + `torque_grid` | Profile + fixture + `profile:validate --report`; no engine/frontend edits                                                        |
+| Different framing                 | Add `FrameCodec` in `src/engine/codecs/`, register in `createFrameCodec` + `SUPPORTED_CODEC_TYPES`, add codec tests              |
+| Non-torque measurand              | Add `SerialReadingAdapter` in `src/lib/serialReadingPolicy.ts` + `SUPPORTED_TARGET_ADAPTERS`; unknown adapters reject explicitly |
+| Factor promotion                  | New `.v<N+1>.json` with signed ID and `provisional: false`; never rewrite history                                                |
 
 ## Execution Steps
 

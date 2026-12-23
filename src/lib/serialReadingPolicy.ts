@@ -28,8 +28,7 @@ export interface SerialReadingPolicyInput {
 }
 
 export type SerialReadingDecision =
-  | { accepted: true; value: number }
-  | { accepted: false; reason: string };
+  { accepted: true; value: number } | { accepted: false; reason: string };
 
 export interface DisplayMeasurementValue {
   value: number;
@@ -43,7 +42,7 @@ export interface SerialReadingAdapter {
   /** Vista previa en la unidad de lectura activa; devuelve null si no aplica. */
   describeTarget(
     measurement: SerialMeasurement,
-    readingUnit?: string | null
+    readingUnit?: string | null,
   ): DisplayMeasurementValue | null;
 }
 
@@ -66,7 +65,9 @@ export const torqueSerialAdapter: SerialReadingAdapter = {
       return { value: measurement.measured_value, unit: measurement.unit };
     }
     return {
-      value: parseFloat(convertTorque(measurement.measured_value, from, to).toFixed(6)),
+      value: parseFloat(
+        convertTorque(measurement.measured_value, from, to).toFixed(6),
+      ),
       unit: to,
     };
   },
@@ -95,7 +96,10 @@ export const torqueSerialAdapter: SerialReadingAdapter = {
     }
 
     if (!Number.isFinite(measurement.measured_value)) {
-      return { accepted: false, reason: "Lectura no numérica recibida del servicio serial." };
+      return {
+        accepted: false,
+        reason: "Lectura no numérica recibida del servicio serial.",
+      };
     }
 
     const from = tryParseTorqueUnit(measurement.unit);
@@ -118,10 +122,13 @@ export const torqueSerialAdapter: SerialReadingAdapter = {
       (from === to
         ? measurement.measured_value
         : convertTorque(measurement.measured_value, from, to)
-      ).toFixed(6)
+      ).toFixed(6),
     );
     if (!Number.isFinite(value)) {
-      return { accepted: false, reason: "No se pudo convertir la lectura a la unidad de la sesión." };
+      return {
+        accepted: false,
+        reason: "No se pudo convertir la lectura a la unidad de la sesión.",
+      };
     }
 
     const hasRange =
@@ -190,7 +197,9 @@ export const torqueSerialAdapter: SerialReadingAdapter = {
 
 export const DEFAULT_TARGET_ADAPTER = torqueSerialAdapter.adapterId;
 
-export const SERIAL_READING_ADAPTERS: Readonly<Record<string, SerialReadingAdapter>> = {
+export const SERIAL_READING_ADAPTERS: Readonly<
+  Record<string, SerialReadingAdapter>
+> = {
   [torqueSerialAdapter.adapterId]: torqueSerialAdapter,
 };
 
@@ -200,11 +209,13 @@ const PROFILE_TO_ADAPTER: Readonly<Record<string, string>> = {
 
 /** Selecciona el adaptador destino declarado por el perfil o por la lectura. */
 export function resolveSerialReadingAdapter(
-  measurement: Pick<SerialMeasurement, "target_adapter" | "profile_id">
+  measurement: Pick<SerialMeasurement, "target_adapter" | "profile_id">,
 ): SerialReadingAdapter {
   const adapterId =
     measurement.target_adapter ??
-    (measurement.profile_id ? PROFILE_TO_ADAPTER[measurement.profile_id] : undefined) ??
+    (measurement.profile_id
+      ? PROFILE_TO_ADAPTER[measurement.profile_id]
+      : undefined) ??
     DEFAULT_TARGET_ADAPTER;
   const adapter = SERIAL_READING_ADAPTERS[adapterId];
   if (adapter) return adapter;
@@ -223,7 +234,7 @@ export function resolveSerialReadingAdapter(
 
 /** Compatibilidad: la política histórica equivale al adaptador de torque. */
 export function canAcceptSerialReading(
-  input: SerialReadingPolicyInput
+  input: SerialReadingPolicyInput,
 ): SerialReadingDecision {
   return torqueSerialAdapter.accept(input);
 }
@@ -231,10 +242,10 @@ export function canAcceptSerialReading(
 /** Vista previa genérica para el panel, delegada al adaptador correspondiente. */
 export function describeSerialMeasurementTarget(
   measurement: SerialMeasurement,
-  readingUnit?: string | null
+  readingUnit?: string | null,
 ): DisplayMeasurementValue | null {
   return resolveSerialReadingAdapter(measurement).describeTarget(
     measurement,
-    readingUnit
+    readingUnit,
   );
 }

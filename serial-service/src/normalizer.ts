@@ -1,7 +1,10 @@
-import type { ParsedFrame } from './parser';
-import { normalizeMeasurement as normalizeWithProfile, type NormalizedMeasurement } from './engine/normalizeMeasurement';
-import type { ProfileFrameMetrology } from './engine/validateProfile';
-import { loadActiveProfile } from './profiles';
+import type { ParsedFrame } from "./parser";
+import {
+  normalizeMeasurement as normalizeWithProfile,
+  type NormalizedMeasurement,
+} from "./engine/normalizeMeasurement";
+import type { ProfileFrameMetrology } from "./engine/validateProfile";
+import { loadActiveProfile } from "./profiles";
 
 /**
  * Compatibilidad temporal: la normalización ahora vive en
@@ -25,7 +28,7 @@ export interface NormalizationOptions {
   scaleFactorProvisional: boolean;
   unit: string;
   deviceId: string;
-  source: 'serial_port' | 'simulator';
+  source: "serial_port" | "simulator";
   frameProfiles?: Record<string, FrameMetrologyProfile>;
 }
 
@@ -40,11 +43,13 @@ function toProfileEntry(entry: FrameMetrologyProfile): ProfileFrameMetrology {
 /** @deprecated Usar normalizeMeasurement(frame, config.activeProfile, options). */
 export function normalizeMeasurement(
   frame: ParsedFrame,
-  options: NormalizationOptions
+  options: NormalizationOptions,
 ): NormalizedMeasurement {
   const active = loadActiveProfile().profile;
   const frameProfiles: Record<string, ProfileFrameMetrology> = {};
-  for (const [prefixHex, entry] of Object.entries(options.frameProfiles ?? {})) {
+  for (const [prefixHex, entry] of Object.entries(
+    options.frameProfiles ?? {},
+  )) {
     frameProfiles[prefixHex.toLowerCase()] = toProfileEntry(entry);
   }
   const profile = {

@@ -1,4 +1,4 @@
-import type { FrameCodec, InvalidFrame, RawFrame } from './codec';
+import type { FrameCodec, InvalidFrame, RawFrame } from "./codec";
 
 export interface ParseResult {
   frames: RawFrame[];
@@ -42,8 +42,8 @@ export class FrameStream {
       now - this.lastPushAt > this.codec.stalePartialFrameMs
     ) {
       invalidFrames.push({
-        reason: 'stale_partial_frame',
-        rawHex: this.buffer.toString('hex'),
+        reason: "stale_partial_frame",
+        rawHex: this.buffer.toString("hex"),
         receivedAt: new Date().toISOString(),
       });
       this.droppedBytes += this.buffer.length;
@@ -60,8 +60,8 @@ export class FrameStream {
       // No hay byte de inicio en el buffer actual: descartar bytes residuales
       if (startIndex === -1) {
         invalidFrames.push({
-          reason: 'residual_bytes_without_start_marker',
-          rawHex: this.buffer.toString('hex'),
+          reason: "residual_bytes_without_start_marker",
+          rawHex: this.buffer.toString("hex"),
           receivedAt: new Date().toISOString(),
         });
         this.droppedBytes += this.buffer.length;
@@ -73,8 +73,8 @@ export class FrameStream {
       if (startIndex > 0) {
         const leading = this.buffer.subarray(0, startIndex);
         invalidFrames.push({
-          reason: 'unexpected_bytes_before_start_marker',
-          rawHex: leading.toString('hex'),
+          reason: "unexpected_bytes_before_start_marker",
+          rawHex: leading.toString("hex"),
           receivedAt: new Date().toISOString(),
         });
         this.droppedBytes += leading.length;
@@ -86,11 +86,14 @@ export class FrameStream {
 
       // ¿Apareció otro byte de inicio antes del terminador? La trama anterior estaba truncada.
       const nextStartIndex = this.buffer.indexOf(this.codec.startByte, 1);
-      if (nextStartIndex !== -1 && (termIndex === -1 || nextStartIndex < termIndex)) {
+      if (
+        nextStartIndex !== -1 &&
+        (termIndex === -1 || nextStartIndex < termIndex)
+      ) {
         const truncated = this.buffer.subarray(0, nextStartIndex);
         invalidFrames.push({
-          reason: 'incomplete_frame_before_next_start_marker',
-          rawHex: truncated.toString('hex'),
+          reason: "incomplete_frame_before_next_start_marker",
+          rawHex: truncated.toString("hex"),
           receivedAt: new Date().toISOString(),
         });
         this.buffer = this.buffer.subarray(nextStartIndex);
@@ -108,15 +111,15 @@ export class FrameStream {
 
       if (frame.length > this.codec.maxFrameLength) {
         invalidFrames.push({
-          reason: 'frame_too_long',
-          rawHex: frame.toString('hex'),
+          reason: "frame_too_long",
+          rawHex: frame.toString("hex"),
           receivedAt: new Date().toISOString(),
         });
         continue;
       }
 
       const validation = this.codec.decodeFrame(frame);
-      if ('frame' in validation) {
+      if ("frame" in validation) {
         frames.push(validation.frame);
       } else {
         invalidFrames.push(validation.invalid);
@@ -163,13 +166,17 @@ export class FrameStream {
           ? tailStart
           : -1;
     }
-    const dropped = this.buffer.subarray(0, keepFrom > 0 ? keepFrom : this.buffer.length);
+    const dropped = this.buffer.subarray(
+      0,
+      keepFrom > 0 ? keepFrom : this.buffer.length,
+    );
     invalidFrames.push({
-      reason: 'buffer_overflow_discarded',
-      rawHex: dropped.toString('hex'),
+      reason: "buffer_overflow_discarded",
+      rawHex: dropped.toString("hex"),
       receivedAt: new Date().toISOString(),
     });
     this.droppedBytes += dropped.length;
-    this.buffer = keepFrom > 0 ? this.buffer.subarray(keepFrom) : Buffer.alloc(0);
+    this.buffer =
+      keepFrom > 0 ? this.buffer.subarray(keepFrom) : Buffer.alloc(0);
   }
 }
