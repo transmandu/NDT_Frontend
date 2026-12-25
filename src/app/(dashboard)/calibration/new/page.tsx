@@ -101,7 +101,12 @@ const LOCATION_SELECTOR_FIELDS: EntityField[] = [
 
 const METHOD_SELECTOR_FIELDS: EntityField[] = [
   { key: "name", label: "Nombre del Método", required: true, maxLength: 255 },
-  { key: "description", label: "Descripción", type: "textarea", maxLength: 1000 },
+  {
+    key: "description",
+    label: "Descripción",
+    type: "textarea",
+    maxLength: 1000,
+  },
 ];
 
 const INSTRUMENT_SELECTOR_FIELDS: EntityField[] = [

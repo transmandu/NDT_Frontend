@@ -47,7 +47,10 @@ export function AddClientModal({
   const modal = (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0,0,0,0.55)", backdropFilter: "blur(4px)" }}
+      style={{
+        backgroundColor: "rgba(0,0,0,0.55)",
+        backdropFilter: "blur(4px)",
+      }}
     >
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -65,7 +68,10 @@ export function AddClientModal({
           className="flex items-center justify-between px-5 py-4 shrink-0"
           style={{ borderBottom: "1px solid var(--border-color)" }}
         >
-          <h2 className="text-sm font-bold" style={{ color: "var(--text-main)" }}>
+          <h2
+            className="text-sm font-bold"
+            style={{ color: "var(--text-main)" }}
+          >
             Nuevo Cliente
           </h2>
           <button
@@ -88,7 +94,9 @@ export function AddClientModal({
             <input
               type="text"
               value={form.company_name}
-              onChange={(e) => setForm({ ...form, company_name: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, company_name: e.target.value })
+              }
               placeholder="Nombre de la empresa"
               className="w-full h-9 px-2.5 rounded input-theme text-xs"
               autoFocus
@@ -140,7 +148,7 @@ export function AddClientModal({
             />
           </div>
           <div className="space-y-1">
-            <label  
+            <label
               className="text-[10px] font-medium uppercase tracking-wider"
               style={{ color: "var(--text-muted)" }}
             >
@@ -164,7 +172,10 @@ export function AddClientModal({
             type="button"
             onClick={onClose}
             className="h-9 px-4 rounded-md text-xs font-medium hover-bg cursor-pointer"
-            style={{ border: "1px solid var(--border-color)", color: "var(--text-muted)" }}
+            style={{
+              border: "1px solid var(--border-color)",
+              color: "var(--text-muted)",
+            }}
           >
             Cancelar
           </button>

@@ -20,7 +20,8 @@ import { useAuthStore } from "@/stores/authStore";
 export interface EntityField {
   key: string;
   label: string;
-  type?: "text" | "email" | "number" | "date" | "select" | "checkbox" | "textarea";
+  type?:
+    "text" | "email" | "number" | "date" | "select" | "checkbox" | "textarea";
   required?: boolean;
   requiredWhen?: (form: Record<string, string>) => boolean;
   options?: { value: string; label: string }[];
@@ -71,7 +72,7 @@ function extractEntity<T>(payload: unknown, key: string): T {
 
 function emptyForm(
   fields: EntityField[],
-  initial: Record<string, string> = {}
+  initial: Record<string, string> = {},
 ): Record<string, string> {
   return {
     ...Object.fromEntries(fields.map((field) => [field.key, ""])),
@@ -85,7 +86,7 @@ function valueOf<T extends Entity>(item: T, key: string): unknown {
 
 function formFromItem<T extends Entity>(
   item: T,
-  fields: EntityField[]
+  fields: EntityField[],
 ): Record<string, string> {
   return Object.fromEntries(
     fields.map((field) => {
@@ -93,8 +94,11 @@ function formFromItem<T extends Entity>(
       if (field.type === "checkbox") {
         return [field.key, value ? "true" : "false"];
       }
-      return [field.key, value === null || value === undefined ? "" : String(value)];
-    })
+      return [
+        field.key,
+        value === null || value === undefined ? "" : String(value),
+      ];
+    }),
   );
 }
 
@@ -105,7 +109,7 @@ function isRequired(field: EntityField, form: Record<string, string>): boolean {
 function buildPayload(
   fields: EntityField[],
   form: Record<string, string>,
-  mode: "create" | "edit"
+  mode: "create" | "edit",
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
   for (const field of fields) {
@@ -151,13 +155,14 @@ export function EntitySelectorModal<T extends Entity>({
   onClose,
 }: EntitySelectorModalProps<T>) {
   const userRole = useAuthStore((state) => state.user?.role);
-  const manageable = canManage && ["admin", "supervisor"].includes(userRole ?? "");
+  const manageable =
+    canManage && ["admin", "supervisor"].includes(userRole ?? "");
 
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>("list");
   const [activeId, setActiveId] = useState<number | null>(null);
   const [form, setForm] = useState<Record<string, string>>(() =>
-    emptyForm(fields, initialForm)
+    emptyForm(fields, initialForm),
   );
   const [saving, setSaving] = useState(false);
 
@@ -203,7 +208,11 @@ export function EntitySelectorModal<T extends Entity>({
           return false;
         }
       }
-      if (field.type === "number" && value.trim() && Number.isNaN(Number(value))) {
+      if (
+        field.type === "number" &&
+        value.trim() &&
+        Number.isNaN(Number(value))
+      ) {
         toast.error(`Ingrese un número válido en ${field.label}`);
         return false;
       }
@@ -215,7 +224,10 @@ export function EntitySelectorModal<T extends Entity>({
     if (!validateForm("create")) return;
     setSaving(true);
     try {
-      const res = await api.post(endpoint, buildPayload(fields, form, "create"));
+      const res = await api.post(
+        endpoint,
+        buildPayload(fields, form, "create"),
+      );
       const created = extractEntity<T>(res.data, responseKey);
       toast.success("Registro creado correctamente");
       onCreated?.(created);
@@ -234,7 +246,7 @@ export function EntitySelectorModal<T extends Entity>({
     try {
       const res = await api.put(
         `${endpoint}/${activeItem.id}`,
-        buildPayload(fields, form, "edit")
+        buildPayload(fields, form, "edit"),
       );
       const updated = extractEntity<T>(res.data, responseKey);
       toast.success("Registro actualizado correctamente");
@@ -265,7 +277,9 @@ export function EntitySelectorModal<T extends Entity>({
               <input
                 type="checkbox"
                 checked={value === "true"}
-                onChange={(event) => update(event.target.checked ? "true" : "false")}
+                onChange={(event) =>
+                  update(event.target.checked ? "true" : "false")
+                }
               />
               {field.label}
             </label>
@@ -284,7 +298,9 @@ export function EntitySelectorModal<T extends Entity>({
               style={{ color: "var(--text-muted)" }}
             >
               {field.label}
-              {isRequired(field, form) && <span className="text-red-500"> *</span>}
+              {isRequired(field, form) && (
+                <span className="text-red-500"> *</span>
+              )}
             </label>
             {field.type === "select" ? (
               <select
@@ -336,7 +352,10 @@ export function EntitySelectorModal<T extends Entity>({
   const modal = (
     <div
       className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0,0,0,0.55)", backdropFilter: "blur(4px)" }}
+      style={{
+        backgroundColor: "rgba(0,0,0,0.55)",
+        backdropFilter: "blur(4px)",
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={heading}
@@ -375,7 +394,10 @@ export function EntitySelectorModal<T extends Entity>({
                 <ArrowLeft size={16} />
               </button>
             )}
-            <h2 className="text-sm font-bold" style={{ color: "var(--text-main)" }}>
+            <h2
+              className="text-sm font-bold"
+              style={{ color: "var(--text-main)" }}
+            >
               {heading}
             </h2>
           </div>
@@ -432,7 +454,9 @@ export function EntitySelectorModal<T extends Entity>({
                     const secondary = getSecondary?.(item);
                     const selected = Number(item.id) === Number(selectedId);
                     const disabled = isItemDisabled?.(item) ?? false;
-                    const disabledText = disabled ? disabledReason?.(item) : undefined;
+                    const disabledText = disabled
+                      ? disabledReason?.(item)
+                      : undefined;
                     return (
                       <div
                         key={item.id}
@@ -472,7 +496,10 @@ export function EntitySelectorModal<T extends Entity>({
                             </div>
                           )}
                           {disabledText && (
-                            <div className="text-[10px] mt-0.5" style={{ color: C.danger }}>
+                            <div
+                              className="text-[10px] mt-0.5"
+                              style={{ color: C.danger }}
+                            >
                               {disabledText}
                             </div>
                           )}
@@ -522,7 +549,10 @@ export function EntitySelectorModal<T extends Entity>({
                       >
                         {field.label}
                       </span>
-                      <span className="text-xs wrap-break-words" style={{ color: "var(--text-main)" }}>
+                      <span
+                        className="text-xs wrap-break-words"
+                        style={{ color: "var(--text-main)" }}
+                      >
                         {displayValue(field, valueOf(activeItem, field.key))}
                       </span>
                     </div>
@@ -534,7 +564,10 @@ export function EntitySelectorModal<T extends Entity>({
                       type="button"
                       onClick={openEdit}
                       className="h-9 px-3 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                      style={{ border: "1px solid var(--border-color)", color: "var(--text-main)" }}
+                      style={{
+                        border: "1px solid var(--border-color)",
+                        color: "var(--text-main)",
+                      }}
                     >
                       <Pencil size={12} /> Editar
                     </button>
@@ -574,9 +607,14 @@ export function EntitySelectorModal<T extends Entity>({
           >
             <button
               type="button"
-              onClick={() => setView(activeItem && view === "edit" ? "detail" : "list")}
+              onClick={() =>
+                setView(activeItem && view === "edit" ? "detail" : "list")
+              }
               className="h-9 px-4 rounded-md text-xs font-medium hover-bg cursor-pointer"
-              style={{ border: "1px solid var(--border-color)", color: "var(--text-muted)" }}
+              style={{
+                border: "1px solid var(--border-color)",
+                color: "var(--text-muted)",
+              }}
               disabled={saving}
             >
               Cancelar
