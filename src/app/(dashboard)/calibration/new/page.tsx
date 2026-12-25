@@ -88,7 +88,7 @@ const CLIENT_SELECTOR_FIELDS: EntityField[] = [
   },
   { key: "tax_id", label: "RIF", maxLength: 50 },
   { key: "contact_name", label: "Persona de Contacto", maxLength: 255 },
-  { key: "address", label: "Dirección" },
+  { key: "address", label: "Dirección", type: "textarea" },
   { key: "phone_1", label: "Teléfono", maxLength: 50 },
   { key: "phone_2", label: "Teléfono 2", maxLength: 50 },
   { key: "email", label: "Correo", type: "email", maxLength: 255 },
@@ -96,12 +96,12 @@ const CLIENT_SELECTOR_FIELDS: EntityField[] = [
 
 const LOCATION_SELECTOR_FIELDS: EntityField[] = [
   { key: "name", label: "Nombre del Lugar", required: true, maxLength: 255 },
-  { key: "address", label: "Dirección", maxLength: 255 },
+  { key: "address", label: "Dirección", type: "textarea", maxLength: 255 },
 ];
 
 const METHOD_SELECTOR_FIELDS: EntityField[] = [
   { key: "name", label: "Nombre del Método", required: true, maxLength: 255 },
-  { key: "description", label: "Descripción", maxLength: 1000 },
+  { key: "description", label: "Descripción", type: "textarea", maxLength: 1000 },
 ];
 
 const INSTRUMENT_SELECTOR_FIELDS: EntityField[] = [

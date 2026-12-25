@@ -128,6 +128,10 @@ function displayValue(field: EntityField, value: unknown): string {
   return String(value ?? "—") || "—";
 }
 
+const HALF_FIELD_CLASS =
+  "min-w-0 grow basis-full sm:basis-[calc(50%_-_0.375rem)]";
+const FULL_FIELD_CLASS = "min-w-0 grow basis-full";
+
 export function EntitySelectorModal<T extends Entity>({
   title,
   items,
@@ -245,7 +249,7 @@ export function EntitySelectorModal<T extends Entity>({
   };
 
   const formFields = (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div className="flex flex-wrap gap-3">
       {fields.map((field) => {
         const value = form[field.key] ?? "";
         const update = (next: string) =>
@@ -255,7 +259,7 @@ export function EntitySelectorModal<T extends Entity>({
           return (
             <label
               key={field.key}
-              className="flex items-center gap-2 text-xs cursor-pointer"
+              className={`${HALF_FIELD_CLASS} flex items-center gap-2 text-xs cursor-pointer`}
               style={{ color: "var(--text-main)" }}
             >
               <input
@@ -269,7 +273,12 @@ export function EntitySelectorModal<T extends Entity>({
         }
 
         return (
-          <div className="space-y-1" key={field.key}>
+          <div
+            className={`space-y-1 ${
+              field.type === "textarea" ? FULL_FIELD_CLASS : HALF_FIELD_CLASS
+            }`}
+            key={field.key}
+          >
             <label
               className="text-[10px] font-medium uppercase tracking-wider"
               style={{ color: "var(--text-muted)" }}
@@ -297,7 +306,7 @@ export function EntitySelectorModal<T extends Entity>({
                 placeholder={field.placeholder}
                 maxLength={field.maxLength}
                 rows={3}
-                className="w-full px-2.5 py-2 rounded input-theme text-xs"
+                className="w-full px-2.5 py-2 rounded input-theme text-xs resize-y"
               />
             ) : (
               <input

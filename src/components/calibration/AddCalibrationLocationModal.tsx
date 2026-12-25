@@ -98,12 +98,12 @@ export function AddCalibrationLocationModal({
             >
               Dirección
             </label>
-          <input
-            type="text"
+          <textarea
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="Dirección (opcional)"
-            className="w-full h-9 px-2.5 rounded input-theme text-xs"
+            rows={3}
+            className="w-full px-2.5 py-2 rounded input-theme text-xs resize-y"
           />
         </div>
 

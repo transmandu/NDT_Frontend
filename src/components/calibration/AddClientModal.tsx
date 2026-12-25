@@ -101,12 +101,12 @@ export function AddClientModal({
             >
               Dirección
             </label>
-            <input
-              type="text"
+            <textarea
               value={form.address}
               onChange={(e) => setForm({ ...form, address: e.target.value })}
               placeholder="Dirección"
-              className="w-full h-9 px-2.5 rounded input-theme text-xs"
+              rows={3}
+              className="w-full px-2.5 py-2 rounded input-theme text-xs resize-y"
             />
           </div>
           <div className="space-y-1">
