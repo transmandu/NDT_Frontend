@@ -98,16 +98,28 @@ test("biblioteca: solicitar compartir → aprobar/rechazar (auditor) → enlace 
     await page.getByRole("button", { name: /RECHAZADAS/ }).click();
     await expect(rejectCard.getByText(`Motivo de rechazo: ${rejectionReason}`)).toBeVisible();
 
-    // ── 4. Acceso público real por token — debe incrementar access_count ──
+    // ── 4. Acceso público read_only: URL firmada, visor canvas sin descarga, marca de agua ──
     expect(shareUrl).toBeTruthy();
     const token = shareUrl.split("/").pop();
     const info1 = await request.get(`${API_BASE}/library/shared/info/${token}`);
     expect(info1.ok()).toBeTruthy();
-    expect((await info1.json()).found).toBe(true);
+    const info1Body = await info1.json();
+    expect(info1Body.found).toBe(true);
+    expect(info1Body.read_only).toBe(true);
+    expect(info1Body.content_url).toContain("signature=");
 
-    const content1 = await request.get(`${API_BASE}/library/shared/content/${token}`);
+    const apiOrigin = new URL(API_BASE).origin;
+    const signedContentUrl = `${apiOrigin}${info1Body.content_url}`;
+
+    // La URL cruda sin firma ya NO entrega los bytes de un enlace read_only.
+    const rawUnsigned = await request.get(`${API_BASE}/library/shared/content/${token}`);
+    expect(rawUnsigned.status()).toBe(403);
+
+    // El visor sí obtiene los bytes con la URL firmada (Sec-Fetch-Dest: empty = fetch()).
+    const content1 = await request.get(signedContentUrl, { headers: { "Sec-Fetch-Dest": "empty" } });
     expect(content1.ok()).toBeTruthy();
-    const content2 = await request.get(`${API_BASE}/library/shared/content/${token}`);
+    expect(content1.headers()["content-type"]).toContain("application/pdf");
+    const content2 = await request.get(signedContentUrl, { headers: { "Sec-Fetch-Dest": "empty" } });
     expect(content2.ok()).toBeTruthy();
 
     const activeShares = await request.get(`${API_BASE}/library/documents/${docId}/active-share`, {
@@ -115,6 +127,9 @@ test("biblioteca: solicitar compartir → aprobar/rechazar (auditor) → enlace 
     });
     const links = (await activeShares.json()).shared_links as { access_count: number }[];
     expect(links.some((l) => l.access_count >= 2)).toBe(true);
+
+    // Nota: el contrato UI del visor público (canvas, sin iframe/Descargar, marca de
+    // agua) se cubre de forma autocontenida en e2e/library-readonly-viewer.spec.ts.
 
     // ── 5. Admin genera un enlace directo desde la UI ──────────────────────
     await loginAs(page, "admin");
