@@ -599,7 +599,7 @@ export default function Header({
                       <button
                         type="button"
                         onClick={() => setIsOpen(false)}
-                        className="p-1.5 rounded-md hover-bg"
+                        className="p-1.5 rounded-md hover-bg cursor-pointer"
                         style={{ color: "var(--text-muted)" }}
                       >
                         <X size={16} />
