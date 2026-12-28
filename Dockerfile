@@ -20,7 +20,9 @@ RUN apk add --no-cache libc6-compat
 RUN npm install -g pnpm
 
 # Copiar archivos de dependencias primero (para cachear layers)
+# scripts/ es necesario porque postinstall ejecuta copy-pdfjs-assets.mjs
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY scripts ./scripts
 
 # Instalar dependencias
 RUN pnpm install --frozen-lockfile
