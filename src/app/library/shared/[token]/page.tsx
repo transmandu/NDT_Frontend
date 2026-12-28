@@ -60,9 +60,12 @@ export default function SharedViewerPage() {
       setFileData(null);
 
       try {
-        const infoRes = await fetch(`${API_BASE}/library/shared/info/${encodeURIComponent(token)}`, {
-          cache: "no-store",
-        });
+        const infoRes = await fetch(
+          `${API_BASE}/library/shared/info/${encodeURIComponent(token)}`,
+          {
+            cache: "no-store",
+          },
+        );
         if (!infoRes.ok) {
           if (!cancelled) {
             setContentError("No se pudo consultar el estado del enlace.");
@@ -84,7 +87,8 @@ export default function SharedViewerPage() {
         // - read_only=true: el backend devuelve siempre application/pdf (PDF o preview Office).
         // - read_only=false: solo precargamos cuando la extensión original es PDF.
         const shouldPrefetchContent =
-          Boolean(infoData.read_only) || isPdfExtension(infoData.file_extension);
+          Boolean(infoData.read_only) ||
+          isPdfExtension(infoData.file_extension);
         if (!shouldPrefetchContent) {
           setLoading(false);
           return;
@@ -96,7 +100,9 @@ export default function SharedViewerPage() {
 
         const contentRes = await fetch(contentUrl, { cache: "no-store" });
         if (!contentRes.ok) {
-          const body = (await contentRes.json().catch(() => null)) as { message?: string } | null;
+          const body = (await contentRes.json().catch(() => null)) as {
+            message?: string;
+          } | null;
           if (!cancelled) {
             setContentError(body?.message || "No se pudo cargar el archivo.");
             setLoading(false);
@@ -137,7 +143,9 @@ export default function SharedViewerPage() {
           : `${API_BASE}/library/shared/content/${encodeURIComponent(token)}`;
         const res = await fetch(contentUrl, { cache: "no-store" });
         if (!res.ok) {
-          const body = (await res.json().catch(() => null)) as { message?: string } | null;
+          const body = (await res.json().catch(() => null)) as {
+            message?: string;
+          } | null;
           throw new Error(body?.message || "No se pudo descargar el archivo.");
         }
         bytes = new Uint8Array(await res.arrayBuffer());
@@ -145,22 +153,31 @@ export default function SharedViewerPage() {
 
       const ext = normalizeExtension(info.file_extension);
       const filename = sharedDownloadFilename(info.title, ext);
-      downloadBlob(new Blob([bytes.slice()], { type: sharedDownloadMimeType(ext) }), filename);
+      downloadBlob(
+        new Blob([bytes.slice()], { type: sharedDownloadMimeType(ext) }),
+        filename,
+      );
     } catch (err) {
-      setDownloadError(err instanceof Error ? err.message : "No se pudo descargar el archivo.");
+      setDownloadError(
+        err instanceof Error ? err.message : "No se pudo descargar el archivo.",
+      );
     } finally {
       setDownloading(false);
     }
   };
 
   const active = Boolean(info?.found && !info?.expired);
-  const isDownloadCard = Boolean(active && info && !info.read_only && !isPdfExtension(info.file_extension));
+  const isDownloadCard = Boolean(
+    active && info && !info.read_only && !isPdfExtension(info.file_extension),
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-(--bg-app)">
       <header className="bg-(--bg-panel) border-b border-(--border-color) py-3 px-6 flex items-center justify-between shrink-0">
         <div>
-          <div className="text-sm font-bold text-(--text-main)">Orinoco Quality &amp; Control</div>
+          <div className="text-sm font-bold text-(--text-main)">
+            Orinoco Quality &amp; Control
+          </div>
           <div className="text-[10px] text-(--text-muted) tracking-wide uppercase">
             Biblioteca Digital — Visor compartido
           </div>
@@ -178,20 +195,30 @@ export default function SharedViewerPage() {
             className="h-8 px-4 rounded text-[11px] font-semibold text-white flex items-center gap-2 disabled:opacity-60"
             style={{ backgroundColor: "var(--brand-primary)" }}
           >
-            {downloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+            {downloading ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Download size={13} />
+            )}
             Descargar
           </button>
         )}
       </header>
 
-      <main className={`flex-1 min-h-0 flex flex-col ${active ? "p-3" : "items-center justify-center p-4"}`}>
+      <main
+        className={`flex-1 min-h-0 flex flex-col ${active ? "p-3" : "items-center justify-center p-4"}`}
+      >
         {loading ? (
           <div className="m-auto flex flex-col items-center gap-2 text-(--text-muted)">
             <Loader2 size={24} className="animate-spin" />
             <p className="text-[12px]">Cargando documento…</p>
           </div>
         ) : !info?.found ? (
-          <StateMessage icon={<FileWarning size={32} />} title="Enlace no válido" text="Este enlace no existe o fue revocado." />
+          <StateMessage
+            icon={<FileWarning size={32} />}
+            title="Enlace no válido"
+            text="Este enlace no existe o fue revocado."
+          />
         ) : info.expired ? (
           <StateMessage
             icon={<Clock size={32} />}
@@ -262,7 +289,10 @@ function DownloadCard({
       >
         <div
           className="w-14 h-14 rounded-full flex items-center justify-center"
-          style={{ backgroundColor: "rgba(200, 30, 30, 0.08)", color: "var(--brand-primary)" }}
+          style={{
+            backgroundColor: "rgba(200, 30, 30, 0.08)",
+            color: "var(--brand-primary)",
+          }}
         >
           <Icon size={28} />
         </div>
@@ -277,10 +307,12 @@ function DownloadCard({
         )}
 
         <div>
-          <h1 className="text-base font-bold text-(--text-main) break-words">{title || "Documento compartido"}</h1>
+          <h1 className="text-base font-bold text-(--text-main) break-words">
+            {title || "Documento compartido"}
+          </h1>
           <p className="mt-2 text-[12px] text-(--text-muted) leading-relaxed">
-            Este enlace permite descargar el archivo original. Abrilo en tu computadora con la aplicación
-            correspondiente para verlo completo.
+            Este enlace permite descargar el archivo original. Abrilo en tu
+            computadora con la aplicación correspondiente para verlo completo.
           </p>
         </div>
 
@@ -292,7 +324,11 @@ function DownloadCard({
           className="mt-1 h-10 px-6 rounded-md text-[13px] font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60 w-full sm:w-auto"
           style={{ backgroundColor: "var(--brand-primary)" }}
         >
-          {downloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+          {downloading ? (
+            <Loader2 size={15} className="animate-spin" />
+          ) : (
+            <Download size={15} />
+          )}
           {downloading ? "Descargando…" : "Descargar archivo"}
         </button>
 
@@ -302,7 +338,15 @@ function DownloadCard({
   );
 }
 
-function StateMessage({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+function StateMessage({
+  icon,
+  title,
+  text,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  text: string;
+}) {
   return (
     <div className="flex flex-col items-center gap-3 text-center max-w-sm">
       <div className="text-(--text-muted)">{icon}</div>

@@ -8,7 +8,10 @@ export const ZOOM_MAX = 3;
  * `/api/library/shared/content/{token}?expires=...&signature=...`) contra el
  * origin/base de `NEXT_PUBLIC_API_URL` sin alterar el query string de la firma.
  */
-export function resolveApiContentUrl(contentUrl: string, apiBase: string): string {
+export function resolveApiContentUrl(
+  contentUrl: string,
+  apiBase: string,
+): string {
   if (/^https?:\/\//i.test(contentUrl)) return contentUrl;
 
   const trimmedBase = apiBase.replace(/\/+$/, "");
@@ -25,7 +28,10 @@ export function resolveApiContentUrl(contentUrl: string, apiBase: string): strin
 
     const basePath = base.pathname.replace(/\/+$/, "");
     const relPath = contentUrl.startsWith("/") ? contentUrl : `/${contentUrl}`;
-    if (basePath && (relPath === basePath || relPath.startsWith(`${basePath}/`))) {
+    if (
+      basePath &&
+      (relPath === basePath || relPath.startsWith(`${basePath}/`))
+    ) {
       return `${base.origin}${relPath}`;
     }
 
@@ -60,7 +66,8 @@ export function buildWatermarkLines(input: {
   linkId: number | null;
   timestamp: string;
 }): { title: string; subtitle: string; meta: string } {
-  const ref = input.linkId != null ? `Enlace #${input.linkId}` : "Enlace compartido";
+  const ref =
+    input.linkId != null ? `Enlace #${input.linkId}` : "Enlace compartido";
   return {
     title: WATERMARK_TITLE,
     subtitle: WATERMARK_SUBTITLE,
@@ -68,7 +75,10 @@ export function buildWatermarkLines(input: {
   };
 }
 
-export function normalizeExtension(extension: string | null | undefined, fallback = "pdf"): string {
+export function normalizeExtension(
+  extension: string | null | undefined,
+  fallback = "pdf",
+): string {
   const clean = (extension ?? "").trim().replace(/^\.+/, "").toLowerCase();
   return clean || fallback;
 }
@@ -95,8 +105,13 @@ const DOWNLOAD_MIME_BY_EXT: Record<string, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
-export function sharedDownloadMimeType(extension: string | null | undefined): string {
-  return DOWNLOAD_MIME_BY_EXT[normalizeExtension(extension)] ?? "application/octet-stream";
+export function sharedDownloadMimeType(
+  extension: string | null | undefined,
+): string {
+  return (
+    DOWNLOAD_MIME_BY_EXT[normalizeExtension(extension)] ??
+    "application/octet-stream"
+  );
 }
 
 export function clampZoom(zoom: number): number {
@@ -104,7 +119,11 @@ export function clampZoom(zoom: number): number {
 }
 
 /** Escala para que la página entre en el ancho del contenedor (dejando padding para el borde/sombra). */
-export function computeFitScale(containerWidth: number, pageWidth: number, padding = 40): number {
+export function computeFitScale(
+  containerWidth: number,
+  pageWidth: number,
+  padding = 40,
+): number {
   if (pageWidth <= 0) return 1;
   const available = Math.max(containerWidth - padding, 200);
   return available / pageWidth;

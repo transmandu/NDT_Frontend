@@ -13,25 +13,37 @@ import {
 
 describe("resolveApiContentUrl", () => {
   it("resuelve una ruta /api/... contra el origin de API_BASE sin duplicar /api", () => {
-    const signed = "/api/library/shared/content/abc?expires=1700000600&signature=deadbeef";
+    const signed =
+      "/api/library/shared/content/abc?expires=1700000600&signature=deadbeef";
     expect(resolveApiContentUrl(signed, "http://localhost:8080/api")).toBe(
       "http://localhost:8080/api/library/shared/content/abc?expires=1700000600&signature=deadbeef",
     );
   });
 
   it("quita slashes finales de API_BASE y respeta prefijos no estándar", () => {
-    expect(resolveApiContentUrl("/library/shared/content/abc?expires=1&signature=x", "http://localhost:8080/api/")).toBe(
+    expect(
+      resolveApiContentUrl(
+        "/library/shared/content/abc?expires=1&signature=x",
+        "http://localhost:8080/api/",
+      ),
+    ).toBe(
       "http://localhost:8080/api/library/shared/content/abc?expires=1&signature=x",
     );
   });
 
   it("conserva URLs absolutas y funciona con API_BASE relativo (mismo origen)", () => {
-    expect(resolveApiContentUrl("https://api.example.com/api/x?signature=a", "http://localhost:8080/api")).toBe(
-      "https://api.example.com/api/x?signature=a",
-    );
-    expect(resolveApiContentUrl("/api/library/shared/content/abc?signature=a", "/api")).toBe(
-      "/api/library/shared/content/abc?signature=a",
-    );
+    expect(
+      resolveApiContentUrl(
+        "https://api.example.com/api/x?signature=a",
+        "http://localhost:8080/api",
+      ),
+    ).toBe("https://api.example.com/api/x?signature=a");
+    expect(
+      resolveApiContentUrl(
+        "/api/library/shared/content/abc?signature=a",
+        "/api",
+      ),
+    ).toBe("/api/library/shared/content/abc?signature=a");
   });
 });
 
@@ -42,14 +54,20 @@ describe("watermark helpers", () => {
   });
 
   it("arma las 3 líneas de la Opción 2 con referencia de enlace y sin destinatario", () => {
-    const w = buildWatermarkLines({ linkId: 20293, timestamp: "28/12/2026 14:35" });
+    const w = buildWatermarkLines({
+      linkId: 20293,
+      timestamp: "28/12/2026 14:35",
+    });
     expect(w.title).toBe("VERSIÓN COMPARTIDA");
     expect(w.subtitle).toBe("SOLO PARA CONSULTA");
     expect(w.meta).toBe("Enlace #20293 · 28/12/2026 14:35");
   });
 
   it("usa fallback de referencia cuando linkId es null", () => {
-    const w = buildWatermarkLines({ linkId: null, timestamp: "28/12/2026 14:35" });
+    const w = buildWatermarkLines({
+      linkId: null,
+      timestamp: "28/12/2026 14:35",
+    });
     expect(w.meta).toBe("Enlace compartido · 28/12/2026 14:35");
   });
 });
@@ -66,9 +84,15 @@ describe("download helpers para enlaces descargables", () => {
   });
 
   it("arma filename sin duplicar extensión", () => {
-    expect(sharedDownloadFilename("Procedimiento QA", "docx")).toBe("Procedimiento QA.docx");
-    expect(sharedDownloadFilename("Procedimiento QA.docx", "docx")).toBe("Procedimiento QA.docx");
-    expect(sharedDownloadFilename("planilla.XLSX", ".xlsx")).toBe("planilla.XLSX");
+    expect(sharedDownloadFilename("Procedimiento QA", "docx")).toBe(
+      "Procedimiento QA.docx",
+    );
+    expect(sharedDownloadFilename("Procedimiento QA.docx", "docx")).toBe(
+      "Procedimiento QA.docx",
+    );
+    expect(sharedDownloadFilename("planilla.XLSX", ".xlsx")).toBe(
+      "planilla.XLSX",
+    );
     expect(sharedDownloadFilename("   ", "pdf")).toBe("documento.pdf");
   });
 

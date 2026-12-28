@@ -10,9 +10,14 @@ import { USERS, type Role } from "./auth";
  */
 export const API_BASE = "http://localhost:8080/api";
 
-export async function apiLogin(request: APIRequestContext, role: Role): Promise<string> {
+export async function apiLogin(
+  request: APIRequestContext,
+  role: Role,
+): Promise<string> {
   const { email, password } = USERS[role];
-  const res = await request.post(`${API_BASE}/auth/login`, { data: { email, password } });
+  const res = await request.post(`${API_BASE}/auth/login`, {
+    data: { email, password },
+  });
   if (!res.ok()) throw new Error(`Login falló para ${role}: ${res.status()}`);
   const body = await res.json();
   return body.token as string;
@@ -23,19 +28,32 @@ function auth(token: string) {
 }
 
 /** Crea una sesión de calibración válida en estado "draft", reutilizando el primer instrumento/patrón/esquema disponibles. */
-export async function createDraftSession(request: APIRequestContext, token: string): Promise<number> {
+export async function createDraftSession(
+  request: APIRequestContext,
+  token: string,
+): Promise<number> {
   const [instruments, standards, schemas] = await Promise.all([
-    request.get(`${API_BASE}/instruments`, { headers: auth(token) }).then((r) => r.json()),
-    request.get(`${API_BASE}/standards`, { headers: auth(token) }).then((r) => r.json()),
-    request.get(`${API_BASE}/calibration/schemas`, { headers: auth(token) }).then((r) => r.json()),
+    request
+      .get(`${API_BASE}/instruments`, { headers: auth(token) })
+      .then((r) => r.json()),
+    request
+      .get(`${API_BASE}/standards`, { headers: auth(token) })
+      .then((r) => r.json()),
+    request
+      .get(`${API_BASE}/calibration/schemas`, { headers: auth(token) })
+      .then((r) => r.json()),
   ]);
 
   const instrument = instruments.data[0];
-  const standard = standards.data.find((s: { category: string }) => s.category === instrument.category)
-    ?? standards.data[0];
+  const standard =
+    standards.data.find(
+      (s: { category: string }) => s.category === instrument.category,
+    ) ?? standards.data[0];
   // /calibration/schemas responde { schemas: [...] }, no { data: [...] } como el resto.
-  const schema = schemas.schemas.find((s: { category: string }) => s.category === instrument.category)
-    ?? schemas.schemas[0];
+  const schema =
+    schemas.schemas.find(
+      (s: { category: string }) => s.category === instrument.category,
+    ) ?? schemas.schemas[0];
 
   const res = await request.post(`${API_BASE}/calibration/sessions`, {
     headers: auth(token),
@@ -48,21 +66,41 @@ export async function createDraftSession(request: APIRequestContext, token: stri
       standard_ids: [standard.id],
     },
   });
-  if (!res.ok()) throw new Error(`No se pudo crear sesión draft: ${res.status()} ${await res.text()}`);
+  if (!res.ok())
+    throw new Error(
+      `No se pudo crear sesión draft: ${res.status()} ${await res.text()}`,
+    );
   const body = await res.json();
   return body.session.id as number;
 }
 
-export async function getSession(request: APIRequestContext, token: string, id: number) {
-  const res = await request.get(`${API_BASE}/calibration/sessions/${id}`, { headers: auth(token) });
+export async function getSession(
+  request: APIRequestContext,
+  token: string,
+  id: number,
+) {
+  const res = await request.get(`${API_BASE}/calibration/sessions/${id}`, {
+    headers: auth(token),
+  });
   return res.json();
 }
 
-export async function deleteSession(request: APIRequestContext, token: string, id: number) {
-  await request.delete(`${API_BASE}/calibration/sessions/${id}`, { headers: auth(token) });
+export async function deleteSession(
+  request: APIRequestContext,
+  token: string,
+  id: number,
+) {
+  await request.delete(`${API_BASE}/calibration/sessions/${id}`, {
+    headers: auth(token),
+  });
 }
 
-export async function cancelNonconformity(request: APIRequestContext, token: string, ncId: number, reason: string) {
+export async function cancelNonconformity(
+  request: APIRequestContext,
+  token: string,
+  ncId: number,
+  reason: string,
+) {
   await request.post(`${API_BASE}/quality/nc/${ncId}/transitions`, {
     headers: auth(token),
     data: { to: "cancelada", cancellation_reason: reason },
@@ -107,7 +145,10 @@ export function validPdf(text = "Documento de prueba E2E"): Buffer {
   });
 
   const xrefOffset = length;
-  const xrefRows = ["0000000000 65535 f ", ...offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n `)];
+  const xrefRows = [
+    "0000000000 65535 f ",
+    ...offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n `),
+  ];
   const trailer =
     `xref\n0 ${objects.length + 1}\n${xrefRows.join("\n")}\n` +
     `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
@@ -119,15 +160,31 @@ export function validPdf(text = "Documento de prueba E2E"): Buffer {
 export async function apiCreateFolder(
   request: APIRequestContext,
   token: string,
-  payload: { name: string; parent_id?: number | null; visible_to_roles?: string[] | null },
+  payload: {
+    name: string;
+    parent_id?: number | null;
+    visible_to_roles?: string[] | null;
+  },
 ): Promise<number> {
-  const res = await request.post(`${API_BASE}/library/folders`, { headers: auth(token), data: payload });
-  if (!res.ok()) throw new Error(`No se pudo crear carpeta: ${res.status()} ${await res.text()}`);
+  const res = await request.post(`${API_BASE}/library/folders`, {
+    headers: auth(token),
+    data: payload,
+  });
+  if (!res.ok())
+    throw new Error(
+      `No se pudo crear carpeta: ${res.status()} ${await res.text()}`,
+    );
   return (await res.json()).folder.id as number;
 }
 
-export async function apiDeleteFolder(request: APIRequestContext, token: string, id: number) {
-  await request.delete(`${API_BASE}/library/folders/${id}`, { headers: auth(token) });
+export async function apiDeleteFolder(
+  request: APIRequestContext,
+  token: string,
+  id: number,
+) {
+  await request.delete(`${API_BASE}/library/folders/${id}`, {
+    headers: auth(token),
+  });
 }
 
 function crc32(buf: Buffer): number {
@@ -142,7 +199,8 @@ function crc32(buf: Buffer): number {
     (crc32 as unknown as { table?: Int32Array }).table = table;
   }
   let c = -1;
-  for (let i = 0; i < buf.length; i++) c = table[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  for (let i = 0; i < buf.length; i++)
+    c = table[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
   return (c ^ -1) >>> 0;
 }
 
@@ -226,7 +284,8 @@ export function validDocx(text = "Documento Word E2E"): Buffer {
   });
 }
 
-export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export async function apiUploadDocument(
   request: APIRequestContext,
@@ -247,7 +306,8 @@ export async function apiUploadDocument(
     title: fields.title,
     category_id: String(fields.category_id),
   };
-  if (fields.folder_id !== undefined) multipart.folder_id = String(fields.folder_id);
+  if (fields.folder_id !== undefined)
+    multipart.folder_id = String(fields.folder_id);
   if (fields.requires_expiry) {
     multipart.requires_expiry = "1";
     multipart.expiration_date = fields.expiration_date!;
@@ -258,9 +318,14 @@ export async function apiUploadDocument(
   if (fields.department_id !== undefined) {
     multipart.department_id = String(fields.department_id);
   } else {
-    const deptRes = await request.get(`${API_BASE}/library/departments-list`, { headers: auth(token) });
+    const deptRes = await request.get(`${API_BASE}/library/departments-list`, {
+      headers: auth(token),
+    });
     const departments = (await deptRes.json()).departments as { id: number }[];
-    if (!departments?.length) throw new Error("No hay departamentos activos para subir el documento E2E.");
+    if (!departments?.length)
+      throw new Error(
+        "No hay departamentos activos para subir el documento E2E.",
+      );
     multipart.department_id = String(departments[0].id);
   }
   const res = await request.post(`${API_BASE}/library/upload`, {
@@ -274,12 +339,21 @@ export async function apiUploadDocument(
       },
     },
   });
-  if (!res.ok()) throw new Error(`No se pudo subir documento: ${res.status()} ${await res.text()}`);
+  if (!res.ok())
+    throw new Error(
+      `No se pudo subir documento: ${res.status()} ${await res.text()}`,
+    );
   return (await res.json()).document.id as number;
 }
 
-export async function apiDeleteDocument(request: APIRequestContext, token: string, id: number) {
-  await request.delete(`${API_BASE}/library/documents/${id}`, { headers: auth(token) });
+export async function apiDeleteDocument(
+  request: APIRequestContext,
+  token: string,
+  id: number,
+) {
+  await request.delete(`${API_BASE}/library/documents/${id}`, {
+    headers: auth(token),
+  });
 }
 
 /**
@@ -287,20 +361,38 @@ export async function apiDeleteDocument(request: APIRequestContext, token: strin
  * y luego purga (borra físicamente documento, links, versiones, archivos y previews
  * de LibreOffice cacheados). No deja documentos trashed ni archivos huérfanos.
  */
-export async function apiPurgeDocument(request: APIRequestContext, token: string, id: number) {
+export async function apiPurgeDocument(
+  request: APIRequestContext,
+  token: string,
+  id: number,
+) {
   await apiDeleteDocument(request, token, id).catch(() => {});
-  await request.delete(`${API_BASE}/library/documents/${id}/purge`, { headers: auth(token) }).catch(() => {});
+  await request
+    .delete(`${API_BASE}/library/documents/${id}/purge`, {
+      headers: auth(token),
+    })
+    .catch(() => {});
 }
 
-export async function apiListCategories(request: APIRequestContext, token: string) {
-  const res = await request.get(`${API_BASE}/library/categories-list`, { headers: auth(token) });
+export async function apiListCategories(
+  request: APIRequestContext,
+  token: string,
+) {
+  const res = await request.get(`${API_BASE}/library/categories-list`, {
+    headers: auth(token),
+  });
   return (await res.json()).categories as { id: number; name: string }[];
 }
 
 export async function apiCreateShareRequest(
   request: APIRequestContext,
   token: string,
-  payload: { document_id: number; shared_with_name: string; reason: string; expires_in_hours?: number },
+  payload: {
+    document_id: number;
+    shared_with_name: string;
+    reason: string;
+    expires_in_hours?: number;
+  },
 ) {
   const res = await request.post(`${API_BASE}/library/share-requests`, {
     headers: auth(token),

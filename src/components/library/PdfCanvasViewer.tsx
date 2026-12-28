@@ -12,7 +12,11 @@ import {
   Plus,
   ShieldCheck,
 } from "lucide-react";
-import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type {
+  PDFDocumentLoadingTask,
+  PDFDocumentProxy,
+  RenderTask,
+} from "pdfjs-dist";
 import {
   PDFJS_PUBLIC_PATH,
   buildWatermarkLines,
@@ -103,7 +107,9 @@ export function PdfCanvasViewer({
         setDocLoading(false);
       } catch {
         if (cancelled) return;
-        setError("No se pudo abrir el documento: el PDF está dañado o protegido.");
+        setError(
+          "No se pudo abrir el documento: el PDF está dañado o protegido.",
+        );
         setDocLoading(false);
       }
     })();
@@ -152,13 +158,15 @@ export function PdfCanvasViewer({
         if (cancelled) return;
 
         const unitViewport = page.getViewport({ scale: 1 });
-        const scale = computeFitScale(containerWidth, unitViewport.width) * zoom;
+        const scale =
+          computeFitScale(containerWidth, unitViewport.width) * zoom;
         const viewport = page.getViewport({ scale });
 
         const canvas = canvasRef.current;
         if (!canvas || cancelled) return;
 
-        const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+        const dpr =
+          typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
         const cssWidth = Math.floor(viewport.width);
@@ -178,7 +186,8 @@ export function PdfCanvasViewer({
         if (!cancelled) setRendering(false);
       } catch (err) {
         if (cancelled) return;
-        if ((err as { name?: string })?.name === "RenderingCancelledException") return;
+        if ((err as { name?: string })?.name === "RenderingCancelledException")
+          return;
         setError("No se pudo renderizar la página.");
         setRendering(false);
       }
@@ -200,7 +209,12 @@ export function PdfCanvasViewer({
       }
 
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
         return;
       }
 
@@ -232,7 +246,8 @@ export function PdfCanvasViewer({
       setIsFullscreen(Boolean(document.fullscreenElement));
     }
     document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+    return () =>
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
   }, []);
 
   const handleToggleFullscreen = async () => {
@@ -260,7 +275,10 @@ export function PdfCanvasViewer({
   // (código, revisión, firmas) quede libre también en páginas apaisadas.
   const wmUnit =
     pageSize.width > 0 && pageSize.height > 0
-      ? Math.min((pageSize.width * 0.88) / 581, (pageSize.height * 0.76) / 405.5)
+      ? Math.min(
+          (pageSize.width * 0.88) / 581,
+          (pageSize.height * 0.76) / 405.5,
+        )
       : 1;
 
   return (
@@ -300,7 +318,9 @@ export function PdfCanvasViewer({
           </span>
           <button
             type="button"
-            onClick={() => setPageNumber((p) => (numPages ? Math.min(numPages, p + 1) : p))}
+            onClick={() =>
+              setPageNumber((p) => (numPages ? Math.min(numPages, p + 1) : p))
+            }
             disabled={!doc || pageNumber >= numPages}
             title="Página siguiente"
             aria-label="Página siguiente"
@@ -352,8 +372,12 @@ export function PdfCanvasViewer({
           <button
             type="button"
             onClick={() => void handleToggleFullscreen()}
-            title={isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
-            aria-label={isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
+            title={
+              isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"
+            }
+            aria-label={
+              isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"
+            }
             className="p-1.5 rounded hover-bg text-(--text-main)"
           >
             {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
@@ -361,7 +385,9 @@ export function PdfCanvasViewer({
         </div>
       </div>
 
-      {rendering && !error && <div className="h-0.5 w-full bg-amber-400/80 animate-pulse shrink-0" />}
+      {rendering && !error && (
+        <div className="h-0.5 w-full bg-amber-400/80 animate-pulse shrink-0" />
+      )}
 
       <div
         ref={scrollRef}

@@ -18,7 +18,10 @@ const dest = join(projectRoot, "public", "pdfjs");
 rmSync(dest, { recursive: true, force: true });
 mkdirSync(dest, { recursive: true });
 
-cpSync(join(pdfjsRoot, "build", "pdf.worker.min.mjs"), join(dest, "pdf.worker.min.mjs"));
+cpSync(
+  join(pdfjsRoot, "build", "pdf.worker.min.mjs"),
+  join(dest, "pdf.worker.min.mjs"),
+);
 for (const dir of ["standard_fonts", "cmaps", "wasm", "iccs"]) {
   cpSync(join(pdfjsRoot, dir), join(dest, dir), { recursive: true });
 }
