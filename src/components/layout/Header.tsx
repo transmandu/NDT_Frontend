@@ -89,7 +89,10 @@ const QUALITY_TYPES = new Set<string>([
   "nc_cancelled",
 ]);
 
-const COMMERCIAL_TYPES = new Set<string>(["quote_expiring_soon", "exchange_rate_stale"]);
+const COMMERCIAL_TYPES = new Set<string>([
+  "quote_expiring_soon",
+  "exchange_rate_stale",
+]);
 
 const CALIBRATION_TYPES = new Set<string>([
   "pending_review",
@@ -108,10 +111,11 @@ const QUALITY_ICONS: Record<QualityNotificationType, typeof AlertCircle> = {
   nc_cancelled: AlertCircle,
 };
 
-const COMMERCIAL_ICONS: Record<CommercialNotificationType, typeof AlertCircle> = {
-  quote_expiring_soon: FileClock,
-  exchange_rate_stale: Clock,
-};
+const COMMERCIAL_ICONS: Record<CommercialNotificationType, typeof AlertCircle> =
+  {
+    quote_expiring_soon: FileClock,
+    exchange_rate_stale: Clock,
+  };
 
 interface NotificationsResponse {
   unread_count: number;
@@ -554,16 +558,26 @@ export default function Header({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 className="fixed inset-0 z-50"
-                style={{ backgroundColor: "rgba(0,0,0,0.45)", backdropFilter: "blur(2px)" }}
+                style={{
+                  backgroundColor: "rgba(0,0,0,0.45)",
+                  backdropFilter: "blur(2px)",
+                }}
                 onClick={() => setIsOpen(false)}
               >
                 <motion.aside
                   initial={{ x: "100%" }}
                   animate={{ x: 0 }}
                   exit={{ x: "100%" }}
-                  transition={{ type: "tween", duration: 0.25, ease: "easeOut" }}
+                  transition={{
+                    type: "tween",
+                    duration: 0.25,
+                    ease: "easeOut",
+                  }}
                   className="absolute right-0 top-0 h-full w-full sm:w-105 flex flex-col shadow-2xl"
-                  style={{ backgroundColor: "var(--bg-panel)", borderLeft: "1px solid var(--border-color)" }}
+                  style={{
+                    backgroundColor: "var(--bg-panel)",
+                    borderLeft: "1px solid var(--border-color)",
+                  }}
                   onClick={(e) => e.stopPropagation()}
                 >
                   {/* Header del drawer */}
@@ -572,12 +586,20 @@ export default function Header({
                     style={{ borderBottom: "1px solid var(--border-color)" }}
                   >
                     <div>
-                      <p className="text-base font-bold" style={{ color: "var(--text-main)" }}>
+                      <p
+                        className="text-base font-bold"
+                        style={{ color: "var(--text-main)" }}
+                      >
                         Notificaciones
                       </p>
                       {data && (
-                        <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                          {unread > 0 ? `${unread} requieren atención` : "Todo al día"}
+                        <p
+                          className="text-[11px] mt-0.5"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          {unread > 0
+                            ? `${unread} requieren atención`
+                            : "Todo al día"}
                         </p>
                       )}
                     </div>
@@ -587,7 +609,10 @@ export default function Header({
                         onClick={() => markAllReadMut.mutate()}
                         disabled={!hasUnreadItems || markAllReadMut.isPending}
                         className="text-[11px] font-semibold px-3 py-1.5 rounded-md hover-bg transition-colors disabled:opacity-40 cursor-pointer"
-                        style={{ color: "var(--brand-primary)", border: "1px solid var(--border-color)" }}
+                        style={{
+                          color: "var(--brand-primary)",
+                          border: "1px solid var(--border-color)",
+                        }}
                         title="Marcar todas como vistas"
                       >
                         {markAllReadMut.isPending ? (
@@ -599,7 +624,7 @@ export default function Header({
                       <button
                         type="button"
                         onClick={() => setIsOpen(false)}
-                        className="p-1.5 rounded-md hover-bg"
+                        className="p-1.5 rounded-md hover-bg cursor-pointer"
                         style={{ color: "var(--text-muted)" }}
                       >
                         <X size={16} />
@@ -618,7 +643,10 @@ export default function Header({
                     {!loading && (!data || data.items.length === 0) && (
                       <div className="flex flex-col items-center justify-center py-16 gap-3">
                         <CheckCircle2 size={36} style={{ color: "#10B981" }} />
-                        <p className="text-sm font-medium" style={{ color: "var(--text-muted)" }}>
+                        <p
+                          className="text-sm font-medium"
+                          style={{ color: "var(--text-muted)" }}
+                        >
                           Sin notificaciones pendientes
                         </p>
                       </div>
@@ -632,10 +660,13 @@ export default function Header({
                         const Icon = isQuality
                           ? QUALITY_ICONS[n.type as QualityNotificationType]
                           : isCommercial
-                            ? COMMERCIAL_ICONS[n.type as CommercialNotificationType]
+                            ? COMMERCIAL_ICONS[
+                                n.type as CommercialNotificationType
+                              ]
                             : style.icon;
                         const isOverdue =
-                          n.type === "ac_due_verification" && n.priority === "high";
+                          n.type === "ac_due_verification" &&
+                          n.priority === "high";
 
                         return (
                           <div
@@ -644,7 +675,7 @@ export default function Header({
                             style={{
                               backgroundColor: "var(--bg-app)",
                               border: "1px solid var(--border-color)",
-                              opacity: n.is_read ? 0.8: 1,
+                              opacity: n.is_read ? 0.8 : 1,
                             }}
                           >
                             <div className="flex items-start gap-3">
@@ -655,13 +686,22 @@ export default function Header({
                               >
                                 <div
                                   className={`shrink-0 mt-0.5 w-9 h-9 rounded-full flex items-center justify-center ${isOverdue ? "animate-pulse" : ""}`}
-                                  style={{ backgroundColor: style.bg, border: `1px solid ${style.border}` }}
+                                  style={{
+                                    backgroundColor: style.bg,
+                                    border: `1px solid ${style.border}`,
+                                  }}
                                 >
-                                  <Icon size={16} style={{ color: style.iconColor }} />
+                                  <Icon
+                                    size={16}
+                                    style={{ color: style.iconColor }}
+                                  />
                                 </div>
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-2">
-                                    <p className="text-sm font-semibold" style={{ color: "var(--text-main)" }}>
+                                    <p
+                                      className="text-sm font-semibold"
+                                      style={{ color: "var(--text-main)" }}
+                                    >
                                       {n.title}
                                     </p>
                                     <span
@@ -669,19 +709,34 @@ export default function Header({
                                       style={{ backgroundColor: style.dot }}
                                     />
                                   </div>
-                                  <p className="text-[14px] mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                                  <p
+                                    className="text-[14px] mt-1 leading-relaxed"
+                                    style={{ color: "var(--text-muted)" }}
+                                  >
                                     {n.message}
                                   </p>
                                   {n.reason && (
-                                    <p className="text-[11px] mt-1 italic" style={{ color: "#F59E0B" }}>
+                                    <p
+                                      className="text-[11px] mt-1 italic"
+                                      style={{ color: "#F59E0B" }}
+                                    >
                                       Motivo: {n.reason}
                                     </p>
                                   )}
-                                  <div className="flex items-center gap-2 mt-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                                  <div
+                                    className="flex items-center gap-2 mt-2 text-[11px]"
+                                    style={{ color: "var(--text-muted)" }}
+                                  >
                                     <span>{n.age}</span>
                                     {n.technician && (
                                       <>
-                                        <span style={{ color: "var(--border-color)" }}>·</span>
+                                        <span
+                                          style={{
+                                            color: "var(--border-color)",
+                                          }}
+                                        >
+                                          ·
+                                        </span>
                                         <span>{n.technician}</span>
                                       </>
                                     )}
@@ -690,13 +745,23 @@ export default function Header({
                               </button>
                               <button
                                 type="button"
-                                title={n.is_read ? "Ya vista" : "Marcar como vista"}
+                                title={
+                                  n.is_read ? "Ya vista" : "Marcar como vista"
+                                }
                                 disabled={n.is_read || markReadMut.isPending}
                                 onClick={() => markReadMut.mutate(n.id)}
                                 className="shrink-0 p-1.5 rounded-md hover-bg transition-colors disabled:opacity-40 cursor-pointer disabled:cursor-default"
-                                style={{ color: n.is_read ? "#10B981" : "var(--brand-primary)" }}
+                                style={{
+                                  color: n.is_read
+                                    ? "#10B981"
+                                    : "var(--brand-primary)",
+                                }}
                               >
-                                {n.is_read ? <CheckCheck size={15} /> : <Check size={15} />}
+                                {n.is_read ? (
+                                  <CheckCheck size={15} />
+                                ) : (
+                                  <Check size={15} />
+                                )}
                               </button>
                             </div>
                           </div>
@@ -710,7 +775,9 @@ export default function Header({
                       className="px-5 py-3 flex flex-col gap-1.5 shrink-0"
                       style={{ borderTop: "1px solid var(--border-color)" }}
                     >
-                      {data.items.some((n) => CALIBRATION_TYPES.has(n.type)) && (
+                      {data.items.some((n) =>
+                        CALIBRATION_TYPES.has(n.type),
+                      ) && (
                         <button
                           onClick={() => {
                             setIsOpen(false);

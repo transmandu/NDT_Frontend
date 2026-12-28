@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "serial-service/**",
+    // Assets estáticos de pdfjs-dist copiados por scripts/copy-pdfjs-assets.mjs.
+    "public/pdfjs/**",
   ]),
 ]);
 

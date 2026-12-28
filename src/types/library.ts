@@ -142,4 +142,7 @@ export interface SharedViewerInfo {
   expired: boolean;
   read_only: boolean;
   title: string | null;
+  link_id: number | null;
+  file_extension: string | null;
+  content_url: string | null;
 }
