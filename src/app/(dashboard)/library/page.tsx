@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState, type DragEvent } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import {
   BarChart3,
@@ -11,21 +10,15 @@ import {
   List,
   Loader2,
   Plus,
-  RotateCcw,
   Search,
-  Trash2,
   UploadCloud,
-  FileText,
-  FileSpreadsheet,
-  File as FileIcon,
 } from "lucide-react";
-import { createPortal } from "react-dom";
-import { motion } from "framer-motion";
 import api from "@/lib/api";
 import { getApiError } from "@/lib/apiErrors";
 import { C } from "@/lib/colors";
 import { DataTable } from "@/components/ui/data-table";
 import { useLibraryPermissions } from "@/lib/useLibraryPermissions";
+import { useLibraryMutations } from "@/lib/useLibraryMutations";
 import { useShareRequestNotifications } from "@/lib/useShareRequestNotifications";
 import { findFolderNode } from "@/lib/libraryTree";
 import { downloadBlob } from "@/lib/downloadHelper";
@@ -50,8 +43,12 @@ import { ShareDialog } from "@/components/library/ShareDialog";
 import { ShareRequestsPanel } from "@/components/library/ShareRequestsPanel";
 import { DashboardModal } from "@/components/library/DashboardModal";
 import { SecureFileViewer } from "@/components/library/SecureFileViewer";
-import { DocumentActionsMenu } from "@/components/library/DocumentActionsMenu";
 import { DocumentPermissionsDialog } from "@/components/library/DocumentPermissionsDialog";
+import { DeleteDocumentDialog } from "@/components/library/DeleteDocumentDialog";
+import {
+  buildDriveColumns,
+  buildTrashColumns,
+} from "@/components/library/DriveTableColumns";
 import {
   DRIVE_ROOT,
   DRIVE_SECTIONS,
@@ -62,23 +59,11 @@ import { DriveBreadcrumb } from "@/components/library/DriveBreadcrumb";
 import {
   DriveFolderStrip,
   DriveGrid,
-  SelectCheckbox,
 } from "@/components/library/DriveExplorer";
 import { DriveDetailsPanel } from "@/components/library/DriveDetailsPanel";
-import { ExpiryPill } from "@/components/library/DriveBits";
 
 function dragHasFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer.types).includes("Files");
-}
-
-function fileIcon(fileType: string | null) {
-  if (fileType === "pdf")
-    return <FileText size={14} style={{ color: C.danger }} />;
-  if (fileType === "xlsx" || fileType === "xls")
-    return <FileSpreadsheet size={14} style={{ color: "#10B981" }} />;
-  if (fileType === "doc" || fileType === "docx")
-    return <FileText size={14} style={{ color: "#2563EB" }} />;
-  return <FileIcon size={14} style={{ color: "var(--text-muted)" }} />;
 }
 
 export default function LibraryPage() {
@@ -221,140 +206,31 @@ export default function LibraryPage() {
     setUploadOpen(true);
   };
 
-  /* ── Carpetas ── */
-  const createFolderMut = useMutation({
-    mutationFn: (payload: {
-      name: string;
-      parent_id: number | null;
-      visible_to_roles: string[] | null;
-    }) =>
-      api
-        .post<{ folder: { id: number } }>("/library/folders", payload)
-        .then((r) => r.data.folder),
-    onSuccess: (folder) => {
-      invalidateLibrary();
-      toast.success("Carpeta creada");
-      setCreateFolderParentId(undefined);
-      setFolderActionError(null);
-      openFolder(folder.id);
-    },
-    onError: (err) => setFolderActionError(getApiError(err)),
-  });
-
-  const renameFolderMut = useMutation({
-    mutationFn: (payload: {
-      id: number;
-      name: string;
-      visible_to_roles: string[] | null;
-    }) =>
-      api.patch(`/library/folders/${payload.id}`, {
-        name: payload.name,
-        visible_to_roles: payload.visible_to_roles,
-      }),
-    onSuccess: () => {
-      invalidateLibrary();
-      toast.success("Carpeta actualizada");
-      setRenameFolder(null);
-      setFolderActionError(null);
-    },
-    onError: (err) => setFolderActionError(getApiError(err)),
-  });
-
-  const deleteFolderMut = useMutation({
-    mutationFn: (id: number) => api.delete(`/library/folders/${id}`),
-    onSuccess: () => {
-      invalidateLibrary();
-      toast.success("Carpeta eliminada");
-      if (deleteFolder && selectedFolderId === deleteFolder.id)
-        setSelectedFolderId(null);
-      setDeleteFolder(null);
-      setFolderActionError(null);
-    },
-    onError: (err) => setFolderActionError(getApiError(err)),
-  });
-
-  /* ── Documentos ── */
-  const deleteDocMut = useMutation({
-    mutationFn: (id: number) => api.delete(`/library/documents/${id}`),
-    onSuccess: () => {
-      invalidateLibrary();
-      toast.success("Documento eliminado");
-      setDeleteDocTarget(null);
-      setDetailsDoc(null);
-    },
-    onError: (err) => toast.error(getApiError(err)),
-  });
-
-  const restoreMut = useMutation({
-    mutationFn: (id: number) => api.post(`/library/documents/${id}/restore`),
-    onSuccess: () => {
-      invalidateLibrary();
-      toast.success("Documento restaurado");
-      setDetailsDoc(null);
-    },
-    onError: (err) => toast.error(getApiError(err)),
-  });
-
-  const purgeMut = useMutation({
-    mutationFn: (id: number) => api.delete(`/library/documents/${id}/purge`),
-    onSuccess: () => {
-      invalidateLibrary();
-      toast.success("Documento eliminado definitivamente");
-      setDetailsDoc(null);
-    },
-    onError: (err) => toast.error(getApiError(err)),
-  });
-
-  type BulkAction = "move" | "trash" | "restore" | "purge";
-  const bulkMut = useMutation({
-    mutationFn: ({
-      action,
-      ids,
-      folderId,
-    }: {
-      action: BulkAction;
-      ids: number[];
-      folderId?: number | null;
-    }) =>
-      api
-        .post("/library/documents/bulk", {
-          action,
-          ids,
-          // `null` es la raíz: hay que enviar la clave aunque sea nula.
-          ...(action === "move" ? { folder_id: folderId ?? null } : {}),
-        })
-        .then((r) => r.data as { affected: number; skipped: number }),
-    onSuccess: (result, vars) => {
-      invalidateLibrary();
-      setSelectedIds([]);
-      setDetailsDoc(null);
-      const messages: Record<BulkAction, string> = {
-        move: `${result.affected} documento(s) movidos`,
-        trash: `${result.affected} documento(s) eliminados`,
-        restore: `${result.affected} documento(s) restaurados`,
-        purge: `${result.affected} documento(s) purgados`,
-      };
-      toast.success(
-        result.skipped > 0
-          ? `${messages[vars.action]} · ${result.skipped} sin cambios`
-          : messages[vars.action],
-      );
-      if (vars.action === "move") openFolder(vars.folderId ?? null);
-    },
-    onError: (err) => toast.error(getApiError(err)),
+  const {
+    createFolderMut,
+    renameFolderMut,
+    deleteFolderMut,
+    deleteDocMut,
+    restoreMut,
+    purgeMut,
+    bulkMut,
+    moveMut,
+  } = useLibraryMutations({
+    invalidateLibrary,
+    openFolder,
+    selectedFolderId,
+    deleteFolder,
+    setCreateFolderParentId,
+    setRenameFolder,
+    setDeleteFolder,
+    setSelectedFolderId,
+    setFolderActionError,
+    setDeleteDocTarget,
+    setDetailsDoc,
+    setSelectedIds,
   });
 
   const [draggingDocId, setDraggingDocId] = useState<number | null>(null);
-
-  const moveMut = useMutation({
-    mutationFn: ({ id, folderId }: { id: number; folderId: number | null }) =>
-      api.patch(`/library/documents/${id}/move`, { folder_id: folderId }),
-    onSuccess: (_res, { folderId }) => {
-      invalidateLibrary();
-      openFolder(folderId);
-    },
-    onError: () => {}, // el error real lo muestra toast.promise más abajo
-  });
 
   const handleDropDocument = (documentId: number, folderId: number | null) => {
     toast.promise(moveMut.mutateAsync({ id: documentId, folderId }), {
@@ -466,323 +342,52 @@ export default function LibraryPage() {
     setDetailsDoc(null);
   };
 
-  const columns: ColumnDef<LibraryDocument>[] = useMemo(
-    () => [
-      {
-        id: "select",
-        header: () => (
-          <SelectCheckbox
-            checked={
-              displayDocuments.length > 0 &&
-              displayDocuments.every((d) => selectedIds.includes(d.id))
-            }
-            onChange={selectAllVisible}
-            label="Seleccionar todos los documentos"
-          />
-        ),
-        enableSorting: false,
-        size: 36,
-        cell: ({ row }) => (
-          <SelectCheckbox
-            checked={selectedIds.includes(row.original.id)}
-            onChange={() => toggleSelection(row.original.id)}
-            label={`Seleccionar ${row.original.title}`}
-          />
-        ),
-      },
-      {
-        id: "title",
-        header: "Documento",
-        accessorFn: (row) => row.title,
-        cell: ({ row }) => (
-          <div className="flex items-center gap-2 min-w-0">
-            {fileIcon(row.original.file_type)}
-            <div className="min-w-0">
-              <p
-                className="font-medium text-[15px] truncate"
-                style={{ color: "var(--text-main)" }}
-              >
-                {row.original.title}
-              </p>
-              <p
-                className="text-xs truncate"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {row.original.document_code && (
-                  <span
-                    className="font-mono font-semibold mr-1.5"
-                    style={{ color: C.accent }}
-                  >
-                    {row.original.document_code}
-                  </span>
-                )}
-                {row.original.folder_breadcrumb || "Raíz"}
-              </p>
-            </div>
-          </div>
-        ),
-      },
-      {
-        accessorKey: "category",
-        id: "category",
-        header: "Categoría",
-        accessorFn: (row) => row.category?.name ?? "—",
-        enableColumnFilter: true,
-        cell: ({ getValue }) => (
-          <span
-            className="text-xs px-2 py-0.5 rounded font-medium text-center"
-            style={{
-              backgroundColor: "var(--bg-hover)",
-              color: "var(--text-muted)",
-            }}
-          >
-            {getValue<string>()}
-          </span>
-        ),
-      },
-      {
-        id: "size",
-        header: "Tamaño",
-        enableColumnFilter: false,
-        cell: ({ row }) => (
-          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-            {row.original.file_size
-              ? `${(row.original.file_size / 1024 / 1024).toFixed(1)} MB`
-              : "—"}
-          </span>
-        ),
-      },
-      {
-        id: "version",
-        header: "Versión",
-        enableColumnFilter: false,
-        cell: ({ row }) => {
-          const v = row.original.latest_version;
-          if (!v) return <span style={{ color: "var(--text-muted)" }}>—</span>;
-          return (
-            <span
-              className="font-mono text-sm"
-              style={{ color: "var(--text-main)" }}
-            >
-              {v.version_number}
-              {v.version_label && v.version_label !== v.version_number && (
-                <span
-                  className="block text-xs font-sans"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  {v.version_label}
-                </span>
-              )}
-            </span>
-          );
-        },
-      },
-      {
-        id: "status",
-        header: "Vigencia",
-        enableColumnFilter: false,
-        cell: ({ row }) => {
-          const doc = row.original;
-          const reviewDue =
-            !!doc.next_review_date &&
-            new Date(doc.next_review_date).getTime() <= now &&
-            doc.current_status !== "vencido";
-          return (
-            <div className="flex flex-col gap-1 items-start">
-              <ExpiryPill
-                status={doc.current_status}
-                expirationDate={doc.expiration_date}
-                now={now}
-              />
-              {reviewDue && (
-                <span
-                  className="inline-flex max-w-full items-center rounded px-2 py-0.5"
-                  style={{
-                    backgroundColor: "#8B5CF615",
-                    color: "#8B5CF6",
-                    border: "1px solid #8B5CF630",
-                  }}
-                >
-                  <span className="truncate text-xs font-bold uppercase tracking-wide">
-                    REVISIÓN PENDIENTE
-                  </span>
-                </span>
-              )}
-            </div>
-          );
-        },
-      },
-      {
-        id: "updated_at",
-        header: "Actualizado",
-        enableColumnFilter: false,
-        cell: ({ row }) => (
-          <span className="text-sm" style={{ color: "var(--text-muted)" }}>
-            {new Date(row.original.updated_at).toLocaleDateString("es-ES")}
-          </span>
-        ),
-      },
-      {
-        id: "actions",
-        header: "",
-        enableSorting: false,
-        enableColumnFilter: false,
-        size: 48,
-        cell: ({ row }) => (
-          <div className="flex justify-end">
-            <DocumentActionsMenu
-              canShare={
-                (perms.canGenerateShareDirectly || perms.canRequestShare) &&
-                row.original.current_status !== "vencido"
-              }
-              canDeleteDocument={perms.canDeleteDocument}
-              canSetVisibility={perms.canSetVisibility}
-              onView={() =>
-                confirmIfExpired(row.original, () =>
-                  openDetailsAction(setViewerTarget, row.original),
-                )
-              }
-              onDownload={() =>
-                confirmIfExpired(row.original, () =>
-                  handleDownload(row.original),
-                )
-              }
-              onShare={() => openDetailsAction(setShareTarget, row.original)}
-              onHistory={() =>
-                openDetailsAction(setHistoryTarget, row.original)
-              }
-              onUploadVersion={() =>
-                openDetailsAction(setUploadVersionTarget, row.original)
-              }
-              onDelete={() =>
-                openDetailsAction(setDeleteDocTarget, row.original)
-              }
-              onPermissions={() =>
-                openDetailsAction(setPermissionsTarget, row.original)
-              }
-            />
-          </div>
-        ),
-      },
-    ],
+  const columns = useMemo(
+    () =>
+      buildDriveColumns({
+        displayDocuments,
+        selectedIds,
+        selectAllVisible,
+        toggleSelection,
+        now,
+        perms,
+        confirmIfExpired,
+        handleDownload,
+        onView: (doc) => openDetailsAction(setViewerTarget, doc),
+        onShare: (doc) => openDetailsAction(setShareTarget, doc),
+        onHistory: (doc) => openDetailsAction(setHistoryTarget, doc),
+        onUploadVersion: (doc) =>
+          openDetailsAction(setUploadVersionTarget, doc),
+        onDelete: (doc) => openDetailsAction(setDeleteDocTarget, doc),
+        onPermissions: (doc) => openDetailsAction(setPermissionsTarget, doc),
+      }),
     [
-      perms.canDeleteDocument,
-      perms.canSetVisibility,
-      perms.canGenerateShareDirectly,
-      perms.canRequestShare,
-      now,
       displayDocuments,
       selectedIds,
       selectAllVisible,
       toggleSelection,
+      now,
+      perms,
     ],
   );
 
-  const trashColumns: ColumnDef<LibraryDocument>[] = useMemo(
-    () => [
-      {
-        id: "select",
-        header: () => (
-          <SelectCheckbox
-            checked={
-              displayDocuments.length > 0 &&
-              displayDocuments.every((d) => selectedIds.includes(d.id))
-            }
-            onChange={selectAllVisible}
-            label="Seleccionar todos los documentos"
-          />
-        ),
-        enableSorting: false,
-        size: 36,
-        cell: ({ row }) => (
-          <SelectCheckbox
-            checked={selectedIds.includes(row.original.id)}
-            onChange={() => toggleSelection(row.original.id)}
-            label={`Seleccionar ${row.original.title}`}
-          />
-        ),
-      },
-      {
-        id: "title",
-        header: "Documento",
-        accessorFn: (row) => row.title,
-        cell: ({ row }) => (
-          <div className="flex items-center gap-2 min-w-0">
-            {fileIcon(row.original.file_type)}
-            <div className="min-w-0">
-              <p
-                className="font-medium text-[15px] truncate"
-                style={{ color: "var(--text-main)" }}
-              >
-                {row.original.title}
-              </p>
-              <p className="font-mono text-xs" style={{ color: C.accent }}>
-                {row.original.document_code ?? "—"}
-              </p>
-            </div>
-          </div>
-        ),
-      },
-      {
-        id: "deleted_at",
-        header: "En papelera desde",
-        cell: ({ row }) => (
-          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-            {row.original.deleted_at
-              ? new Date(row.original.deleted_at).toLocaleString("es-ES")
-              : "—"}
-          </span>
-        ),
-      },
-      {
-        id: "actions",
-        header: "",
-        enableSorting: false,
-        size: 96,
-        cell: ({ row }) => (
-          <div className="flex justify-end gap-1">
-            <button
-              onClick={() =>
-                toast.promise(restoreMut.mutateAsync(row.original.id), {
-                  loading: "Restaurando…",
-                  success: "Restaurado",
-                  error: (e) => getApiError(e),
-                })
-              }
-              title="Restaurar"
-              className="h-7 px-2 rounded text-[11px] flex items-center gap-1 cursor-pointer"
-              style={{
-                border: "1px solid var(--border-color)",
-                color: C.success,
-              }}
-            >
-              <RotateCcw size={13} /> Restaurar
-            </button>
-            <button
-              onClick={() =>
-                toast.promise(purgeMut.mutateAsync(row.original.id), {
-                  loading: "Purgando…",
-                  success: "Eliminado definitivamente",
-                  error: (e) => getApiError(e),
-                })
-              }
-              title="Borrar permanentemente"
-              className="h-7 px-2 rounded text-[11px] flex items-center gap-1 cursor-pointer"
-              style={{ border: `1px solid ${C.danger}40`, color: C.danger }}
-            >
-              <Trash2 size={13} /> Borrar
-            </button>
-          </div>
-        ),
-      },
-    ],
+  const trashColumns = useMemo(
+    () =>
+      buildTrashColumns({
+        displayDocuments,
+        selectedIds,
+        selectAllVisible,
+        toggleSelection,
+        onRestore: (id) => restoreMut.mutateAsync(id),
+        onPurge: (id) => purgeMut.mutateAsync(id),
+      }),
     [
-      restoreMut,
-      purgeMut,
       displayDocuments,
       selectedIds,
       selectAllVisible,
       toggleSelection,
+      restoreMut,
+      purgeMut,
     ],
   );
 
@@ -1230,87 +835,4 @@ export default function LibraryPage() {
       )}
     </div>
   );
-}
-
-function DeleteDocumentDialog({
-  doc,
-  submitting,
-  onConfirm,
-  onClose,
-}: {
-  doc: LibraryDocument;
-  submitting: boolean;
-  onConfirm: () => void;
-  onClose: () => void;
-}) {
-  const content = (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{
-        backgroundColor: "rgba(0,0,0,0.5)",
-        backdropFilter: "blur(4px)",
-      }}
-    >
-      <motion.div
-        initial={{ scale: 0.9 }}
-        animate={{ scale: 1 }}
-        exit={{ scale: 0.9 }}
-        className="w-full max-w-sm rounded-xl p-6 shadow-2xl text-center"
-        style={{
-          backgroundColor: "var(--bg-panel)",
-          border: `2px solid ${C.danger}20`,
-        }}
-      >
-        <div
-          className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4"
-          style={{ backgroundColor: `${C.danger}15` }}
-        >
-          <Trash2 size={30} style={{ color: C.danger }} />
-        </div>
-        <h3
-          className="text-md font-bold mb-2"
-          style={{ color: "var(--text-main)" }}
-        >
-          ¿Eliminar documento?
-        </h3>
-        <p className="text-xs mb-6" style={{ color: "var(--text-muted)" }}>
-          <strong>{doc.title}</strong> dejará de aparecer en la Biblioteca. El
-          archivo, sus versiones y el historial quedan conservados — no se borra
-          nada físicamente.
-        </p>
-        <div className="flex gap-3 justify-center">
-          <button
-            onClick={onClose}
-            className="h-8 px-5 rounded cursor-pointer text-xs font-medium hover-bg transition-colors"
-            style={{
-              border: "1px solid var(--border-color)",
-              color: "var(--text-muted)",
-            }}
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={submitting}
-            className="h-8 px-5 rounded cursor-pointer text-xs font-semibold text-white flex justify-center items-center gap-2 disabled:opacity-60"
-            style={{ backgroundColor: C.danger }}
-          >
-            <span className="flex items-center gap-2 leading-none">
-              {submitting ? (
-                <Loader2 size={12} className="animate-spin" />
-              ) : (
-                <Trash2 size={16} />
-              )}
-              <span>Eliminar</span>
-            </span>
-          </button>
-        </div>
-      </motion.div>
-    </motion.div>
-  );
-
-  return createPortal(content, document.body);
 }
