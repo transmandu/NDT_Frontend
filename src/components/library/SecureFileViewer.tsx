@@ -16,6 +16,8 @@ import api from "@/lib/api";
  * navegador: se muestra un aviso (decisión explícita, ver
  * docs/replicacion-biblioteca-digital.md §10 trampa #5).
  */
+const PREVIEWABLE_TYPES = new Set(["pdf", "doc", "docx", "xls", "xlsx"]);
+
 export function SecureFileViewer({
   viewUrl,
   title,
@@ -27,13 +29,13 @@ export function SecureFileViewer({
   fileType: string | null;
   onClose: () => void;
 }) {
-  const isPdf = fileType === "pdf";
+  const isPreviewable = fileType !== null && PREVIEWABLE_TYPES.has(fileType.toLowerCase());
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(isPdf);
+  const [loading, setLoading] = useState(isPreviewable);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isPdf) return;
+    if (!isPreviewable) return;
     // Guard contra respuestas obsoletas: en dev, StrictMode dispara este efecto
     // dos veces (dos peticiones concurrentes al mismo documento); sin esta
     // bandera, la que responde último "gana" el estado aunque sea la
@@ -62,7 +64,7 @@ export function SecureFileViewer({
       cancelled = true;
       if (objectUrl) window.URL.revokeObjectURL(objectUrl);
     };
-  }, [viewUrl, isPdf]);
+  }, [viewUrl, isPreviewable]);
 
   const modal = (
     <motion.div
@@ -89,11 +91,11 @@ export function SecureFileViewer({
         </div>
 
         <div className="flex-1 min-h-0 relative" style={{ backgroundColor: "#525659" }}>
-          {!isPdf ? (
+          {!isPreviewable ? (
             <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-center px-6">
               <FileWarning size={32} style={{ color: "#fff" }} />
               <p className="text-[12px] text-white max-w-xs">
-                La vista previa solo está disponible para PDF.
+                La vista previa no está disponible para este formato.
               </p>
             </div>
           ) : loading ? (
