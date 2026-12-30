@@ -16,6 +16,8 @@ import api from "@/lib/api";
  * navegador: se muestra un aviso (decisión explícita, ver
  * docs/replicacion-biblioteca-digital.md §10 trampa #5).
  */
+const PREVIEWABLE_TYPES = new Set(["pdf", "doc", "docx", "xls", "xlsx"]);
+
 export function SecureFileViewer({
   viewUrl,
   title,
@@ -27,13 +29,14 @@ export function SecureFileViewer({
   fileType: string | null;
   onClose: () => void;
 }) {
-  const isPdf = fileType === "pdf";
+  const isPreviewable =
+    fileType !== null && PREVIEWABLE_TYPES.has(fileType.toLowerCase());
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(isPdf);
+  const [loading, setLoading] = useState(isPreviewable);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isPdf) return;
+    if (!isPreviewable) return;
     // Guard contra respuestas obsoletas: en dev, StrictMode dispara este efecto
     // dos veces (dos peticiones concurrentes al mismo documento); sin esta
     // bandera, la que responde último "gana" el estado aunque sea la
@@ -48,7 +51,9 @@ export function SecureFileViewer({
       .get(viewUrl, { responseType: "blob" })
       .then((res) => {
         if (cancelled) return;
-        objectUrl = window.URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+        objectUrl = window.URL.createObjectURL(
+          new Blob([res.data], { type: "application/pdf" }),
+        );
         setBlobUrl(objectUrl);
       })
       .catch(() => {
@@ -62,7 +67,7 @@ export function SecureFileViewer({
       cancelled = true;
       if (objectUrl) window.URL.revokeObjectURL(objectUrl);
     };
-  }, [viewUrl, isPdf]);
+  }, [viewUrl, isPreviewable]);
 
   const modal = (
     <motion.div
@@ -77,23 +82,42 @@ export function SecureFileViewer({
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.97 }}
         className="w-full h-full max-w-5xl rounded-xl shadow-2xl overflow-hidden flex flex-col"
-        style={{ backgroundColor: "var(--bg-panel)", border: "1px solid var(--border-color)" }}
+        style={{
+          backgroundColor: "var(--bg-panel)",
+          border: "1px solid var(--border-color)",
+        }}
       >
-        <div className="flex items-center justify-between px-5 py-3 shrink-0" style={{ borderBottom: "1px solid var(--border-color)" }}>
-          <p className="text-[12px] font-semibold truncate" style={{ color: "var(--text-main)" }}>{title}</p>
+        <div
+          className="flex items-center justify-between px-5 py-3 shrink-0"
+          style={{ borderBottom: "1px solid var(--border-color)" }}
+        >
+          <p
+            className="text-[12px] font-semibold truncate"
+            style={{ color: "var(--text-main)" }}
+          >
+            {title}
+          </p>
           <div className="flex items-center gap-1.5 shrink-0">
-            <button onClick={onClose} title="Cerrar" className="p-1.5 rounded hover-bg" style={{ color: "var(--text-muted)" }}>
+            <button
+              onClick={onClose}
+              title="Cerrar"
+              className="p-1.5 rounded hover-bg"
+              style={{ color: "var(--text-muted)" }}
+            >
               <X size={16} />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 relative" style={{ backgroundColor: "#525659" }}>
-          {!isPdf ? (
+        <div
+          className="flex-1 min-h-0 relative"
+          style={{ backgroundColor: "#525659" }}
+        >
+          {!isPreviewable ? (
             <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-center px-6">
               <FileWarning size={32} style={{ color: "#fff" }} />
               <p className="text-[12px] text-white max-w-xs">
-                La vista previa solo está disponible para PDF.
+                La vista previa no está disponible para este formato.
               </p>
             </div>
           ) : loading ? (
@@ -101,9 +125,15 @@ export function SecureFileViewer({
               <Loader2 size={24} className="animate-spin text-white" />
             </div>
           ) : error ? (
-            <div className="w-full h-full flex items-center justify-center text-white text-[12px]">{error}</div>
+            <div className="w-full h-full flex items-center justify-center text-white text-[12px]">
+              {error}
+            </div>
           ) : blobUrl ? (
-            <iframe src={blobUrl} title={title} className="w-full h-full border-0" />
+            <iframe
+              src={blobUrl}
+              title={title}
+              className="w-full h-full border-0"
+            />
           ) : null}
         </div>
       </motion.div>
