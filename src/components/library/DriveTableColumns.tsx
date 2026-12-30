@@ -238,9 +238,7 @@ export function buildDriveColumns({
               confirmIfExpired(row.original, () => onView(row.original))
             }
             onDownload={() =>
-              confirmIfExpired(row.original, () =>
-                handleDownload(row.original),
-              )
+              confirmIfExpired(row.original, () => handleDownload(row.original))
             }
             onShare={() => onShare(row.original)}
             onHistory={() => onHistory(row.original)}
