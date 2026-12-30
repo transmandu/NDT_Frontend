@@ -115,16 +115,22 @@ export default function LibraryPage() {
     null,
   );
 
-  //Árbol completo de carpetas + documentos para el dashboard y los modales.
+  // Árbol de carpetas liviano (sin documentos ni versiones) para sidebar y modales.
+  const { data: foldersData } = useQuery<{ folders: LibraryFolderNode[] }>({
+    queryKey: ["libraryFolders"],
+    queryFn: () => api.get("/library/folders").then((r) => r.data),
+  });
+  const folders = useMemo(() => foldersData?.folders ?? [], [foldersData]);
+
+  // Documentos completos SOLO cuando se abre el DashboardModal.
   const { data: libraryData } = useQuery<{
     total: number;
     data: LibraryDocument[];
-    folders: LibraryFolderNode[];
   }>({
     queryKey: ["libraryDocuments"],
     queryFn: () => api.get("/library/documents").then((r) => r.data),
+    enabled: dashboardOpen,
   });
-  const folders = useMemo(() => libraryData?.folders ?? [], [libraryData]);
   const allDocuments = useMemo(() => libraryData?.data ?? [], [libraryData]);
 
   const effectiveParentId = view === "all" ? selectedFolderId : null;
@@ -165,8 +171,9 @@ export default function LibraryPage() {
   const [now] = useState(() => Date.now());
 
   const invalidateLibrary = () => {
-    qc.invalidateQueries({ queryKey: ["libraryDocuments"] });
+    qc.invalidateQueries({ queryKey: ["libraryFolders"] });
     qc.invalidateQueries({ queryKey: ["libraryDrive"] });
+    qc.invalidateQueries({ queryKey: ["libraryDocuments"] });
   };
 
   /* ── Navegación ── */
